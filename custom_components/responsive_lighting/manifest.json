@@ -1,0 +1,17 @@
+{
+  "domain": "responsive_lighting",
+  "name": "Responsive Lighting",
+  "after_dependencies": [
+    "frontend",
+    "http",
+    "matter"
+  ],
+  "codeowners": [
+    "@blankhaus"
+  ],
+  "config_flow": true,
+  "documentation": "https://github.com/blankhaus/responsive-lighting",
+  "iot_class": "local_push",
+  "issue_tracker": "https://github.com/blankhaus/responsive-lighting/issues",
+  "version": "1.0.0"
+}

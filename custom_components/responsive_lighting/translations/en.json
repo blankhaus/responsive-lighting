@@ -1,0 +1,132 @@
+{
+  "title": "Responsive Lighting",
+  "config": {
+    "step": {
+      "user": {
+        "title": "Responsive Lighting",
+        "menu_options": {
+          "add_room": "Add Room",
+          "global_settings": "Global Settings"
+        }
+      },
+      "global_settings": {
+        "title": "Global Settings",
+        "submit": "Save"
+      },
+      "add_room": {
+        "title": "Room Settings",
+        "submit": "Save"
+      },
+      "initial_room": {
+        "title": "Room Setup",
+        "submit": "Save",
+        "description": "Choose the room and its lights. After setup, reload Home Assistant to edit its schedule.",
+        "data": {
+          "area": "Room",
+          "sensor": "Sensor"
+        }
+      },
+      "initial_defaults": {
+        "title": "Global Settings",
+        "submit": "Save",
+        "description": "Set the shared defaults for all rooms. After setup, reload Home Assistant to edit the shared events.",
+        "data": {
+          "manual_hold_minutes": "Manual Change Hold Duration",
+          "transition_seconds": "Brightness Fade Duration",
+          "day_vacancy_minutes": "Default Inactivity Timeout"
+        }
+      }
+    },
+    "error": {
+      "select_area": "Choose an unconfigured room with at least one enabled light.",
+      "select_lights": "Select at least one default light.",
+      "invalid_brightness_range": "Maximum brightness must be at least the minimum brightness.",
+      "editor_error": "{message}"
+    },
+    "abort": {
+      "already_configured": "Responsive Lighting is already configured for this room.",
+      "no_available_rooms": "Every area with enabled lights is already configured, or no areas have lights assigned."
+    }
+  },
+  "options": {
+    "step": {
+      "global_settings": {
+        "title": "Global Settings",
+        "submit": "Save"
+      },
+      "settings": {
+        "title": "Room Settings",
+        "submit": "Save"
+      }
+    },
+    "error": {
+      "select_lights": "Select at least one default light.",
+      "invalid_brightness_range": "Maximum brightness must be at least the minimum brightness.",
+      "editor_error": "{message}"
+    },
+    "abort": {
+      "missing_events": "This room has no event schedule. Set up the room again."
+    }
+  },
+  "issues": {
+    "missing_curve_preset": {
+      "title": "{room_name} has no curve preset",
+      "description": "Responsive Lighting could not start for {room_name} because it has no usable curve preset. Open Room Settings for this room and choose a curve preset, then reload the integration."
+    },
+    "matter_on_level_sync": {
+      "title": "Matter On Level sync failed for {entity_id}",
+      "description": "Responsive Lighting could not update the Matter On Level entity {entity_id}, so plain turn-ons may miss the schedule. Check that the Matter device is online and the On Level number entity is enabled. Last error: {error}"
+    }
+  },
+  "entity": {
+    "button": {
+      "clear_manual_hold": {
+        "name": "Clear Manual Hold"
+      },
+      "resume_scheduled_brightness": {
+        "name": "Resume Scheduled Brightness"
+      }
+    },
+    "sensor": {
+      "brightness": {
+        "name": "Brightness"
+      },
+      "active_scheduled_point": {
+        "name": "Active Scheduled Point"
+      },
+      "next_scheduled_event": {
+        "name": "Next Scheduled Event"
+      },
+      "manual_hold_until": {
+        "name": "Manual Hold Until"
+      },
+      "shutoff_catchup": {
+        "name": "Shutoff Catch-Up",
+        "state": {
+          "pending": "Pending",
+          "missed": "Missed",
+          "done": "Done"
+        }
+      }
+    },
+    "light": {
+      "light": {
+        "name": "Light"
+      }
+    },
+    "binary_sensor": {
+      "sensor_turn_on": {
+        "name": "Turn On When Sensor Activates"
+      },
+      "vacancy_shutoff": {
+        "name": "Turn Off After Sensor Clears"
+      },
+      "manual_hold": {
+        "name": "Manual Hold Active"
+      },
+      "manual_brightness_override": {
+        "name": "Manual Brightness Override Active"
+      }
+    }
+  }
+}
