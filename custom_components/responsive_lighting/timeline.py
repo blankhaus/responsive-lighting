@@ -372,6 +372,15 @@ class TimelineSchedule:
             default=0,
         )
 
+    def brightness_anchor_starts_fade(self, boundary: float) -> bool:
+        """Return whether a brightness anchor begins a fade segment."""
+        day = self.local(boundary).date()
+        for date_ in (day - DAY, day):
+            for at, _, change in self._brightness_for_day(date_):
+                if at == boundary:
+                    return bool(change and change.fade)
+        return False
+
     def day_edges(self, day: date) -> list[float]:
         start = self.clock(day, time.min)
         end = self.clock(day + DAY, time.min)
