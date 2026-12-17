@@ -88,7 +88,9 @@ class CommandMixin:
                     transition if percent and mapped and state.state == STATE_ON else 0
                 )
             color_data: dict[str, Any] = {}
-            if percent != 0:
+            # Brightness ticks during a schedule fade should not re-push colour.
+            # Colour is applied once via colour_reconcile (or on turn-on paths).
+            if percent != 0 and reason != "brightness_reconcile":
                 color_data = color_service_data(state, self._color_for(entity_id, now))
             color_key = tuple(
                 (

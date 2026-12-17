@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
@@ -23,6 +24,17 @@ from .on_level import matter_calibration_for_lights
 
 # No secrets today; keep the helper so future keys stay redacted consistently.
 TO_REDACT = frozenset()
+
+
+def _json_safe(value: Any) -> Any:
+    """Return a JSON-serializable copy (tuples/sets become lists)."""
+    if isinstance(value, Mapping):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple)):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, set):
+        return [_json_safe(item) for item in sorted(value, key=repr)]
+    return value
 
 
 def _iso(stamp: float | None) -> str | None:
@@ -99,12 +111,12 @@ def _sensor_state(hass: HomeAssistant, entity_id: str | None) -> dict[str, Any] 
 
 def _schedule_preview(room: RoomController, now: float) -> dict[str, Any]:
     preview = room.preview
-    if preview:
-        return preview
-    day = room.schedule.local(now).date()
-    return room.schedule.preview(
-        day, lambda lights: scheduled_light_names(room.hass, lights)
-    )
+    if not preview:
+        day = room.schedule.local(now).date()
+        preview = room.schedule.preview(
+            day, lambda lights: scheduled_light_names(room.hass, lights)
+        )
+    return _json_safe(preview)
 
 
 def _shutoff_status(room: RoomController, now: float) -> dict[str, Any]:
@@ -219,7 +231,7 @@ def build_diagnostics_pack(hass: HomeAssistant, entry: ConfigEntry) -> dict[str,
         pack.update(_room_pack(hass, entry))
     except Exception as err:  # noqa: BLE001 - download must still return a file
         pack["diagnostics_error"] = f"{type(err).__name__}: {err}"
-    return pack
+    return _json_safe(pack)
 
 
 async def async_get_config_entry_diagnostics(

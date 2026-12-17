@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.1
+
+- Schedule brightness fades no longer re-send colour on every reconcile step, which prevented CCT/HS flip-flopping on dual-mode lights that were set to a color.
+- Manual brightness overrides no longer expire at intermediate schedule anchors that keep the same target level (for example nautical dawn and sunrise both at minimum); overrides end when the curve level actually changes (for example the Morning fade).
+- **Diagnostics** — Finish diagnostics downloads promptly by skipping live Matter node reads in Matter scale snapshots and returning a JSON-safe pack.
+
 ## 1.0.0
 
 Daylight-aware room lighting for Home Assistant — editable day curves, per-room occupancy, and optional per-light colour.

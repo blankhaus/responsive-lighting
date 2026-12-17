@@ -108,8 +108,10 @@ def matter_scale_diagnostics(
 ) -> dict[str, Any] | None:
     """Return inspectable Matter On Level scale details for diagnostics.
 
-    Used to debug plain turn-ons that miss the scheduled curve: shows the
-    cluster bounds, any learned min/max, and which scale is active for writes.
+    Used to debug plain turn-ons that miss the scheduled curve. Shows learned
+    min/max when calibration exists. Does **not** read the live Matter node stack;
+    those sync calls can stall the Home Assistant event loop and leave Download
+    diagnostics spinning forever (see ``matter_calibration_for_lights``).
     """
     registry = er.async_get(hass)
     light = registry.async_get(entity_id)
@@ -118,25 +120,25 @@ def matter_scale_diagnostics(
     resolved = _on_level_entity(registry, light)
     if resolved is None:
         return None
-    on_level_id, endpoint_id, _ = resolved
-    cluster = _matter_level_range(hass, light, endpoint_id)
+    on_level_id, _endpoint_id, _ = resolved
     calibrated = calibrated_range(hass, entity_id)
-    active = calibrated or cluster
-    if active is None:
+    if calibrated is None:
         return {
             "on_level_entity": on_level_id,
             "scale": None,
+            "cluster_min": None,
+            "cluster_max": None,
         }
-    minimum, maximum = active
+    minimum, maximum = calibrated
     return {
         "on_level_entity": on_level_id,
-        "cluster_min": None if cluster is None else cluster[0],
-        "cluster_max": None if cluster is None else cluster[1],
-        "calibrated_min": None if calibrated is None else calibrated[0],
-        "calibrated_max": None if calibrated is None else calibrated[1],
+        "cluster_min": None,
+        "cluster_max": None,
+        "calibrated_min": minimum,
+        "calibrated_max": maximum,
         "active_min": minimum,
         "active_max": maximum,
-        "scale": "calibrated" if calibrated is not None else "cluster",
+        "scale": "calibrated",
     }
 
 
