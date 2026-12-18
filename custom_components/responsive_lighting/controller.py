@@ -97,6 +97,7 @@ class RoomController(
         self._started = False
         self._hold_cleared_at = 0.0
         self._brightness_resumed_at = 0.0
+        self._room_light_brightness: int | None = None
         self._remove: list[Callable[[], None]] = []
         self._cancel_start: Callable[[], None] | None = None
         self._untrack: Callable[[], None] | None = None
@@ -110,6 +111,13 @@ class RoomController(
         self._selection: tuple[str, ...] | None = None
         self.preview: dict[str, Any] = {}
         self.brightness = self.schedule.brightness(helpers._timestamp())
+
+    @property
+    def room_light_brightness_pct(self) -> int | None:
+        """Curve percent shown on the room Light while it is on."""
+        if self._room_light_brightness is not None and self.memory.dimmed_at:
+            return self._room_light_brightness
+        return self.brightness
 
     def _note(self, kind: str, **details: Any) -> None:
         """Record one diagnostics activity event for this room."""
@@ -154,6 +162,28 @@ class RoomController(
         deadline = self.memory.hold_until
         return deadline if deadline > helpers._timestamp() else None
 
+    async def async_set_manual_hold(
+        self, active: bool, parent_id: str | None = None
+    ) -> None:
+        """Start or clear this room's manual power hold."""
+        if not active:
+            await self.async_clear_manual_hold(parent_id)
+            return
+        async with self._lock:
+            now = helpers._timestamp()
+            if self._closed or not self._started or self.settings.manual_hold <= 0:
+                return
+            self.memory.hold_until = max(
+                self.memory.hold_until, now + self.settings.manual_hold
+            )
+            try:
+                await self._reconcile(now, parent_id)
+            finally:
+                now = helpers._timestamp()
+                self._publish(now)
+                if not self._closed:
+                    self._arm(now)
+
     async def async_clear_manual_hold(self, parent_id: str | None = None) -> None:
         """Release this room's manual power hold and resume its normal rules."""
         async with self._lock:
@@ -170,6 +200,18 @@ class RoomController(
                 if not self._closed:
                     self._arm(now)
 
+    async def async_set_brightness_override(
+        self, active: bool, parent_id: str | None = None
+    ) -> None:
+        """Clear brightness overrides when turned off; turning on is a no-op.
+
+        Overrides start when a fixture's brightness is changed manually. The
+        switch only reflects that state and clears it (resume the schedule).
+        """
+        if active:
+            return
+        await self.async_resume_scheduled_brightness(parent_id)
+
     async def async_resume_scheduled_brightness(
         self, parent_id: str | None = None
     ) -> None:
@@ -180,6 +222,7 @@ class RoomController(
             now = helpers._timestamp()
             self._brightness_resumed_at = now
             self.memory.dimmed_at.clear()
+            self._room_light_brightness = None
             self._explicit.clear()
             self._clear_expired(now)
             try:
@@ -226,6 +269,7 @@ class RoomController(
                         )
                     self.memory.door_closed_at = None
                     self.memory.timeout_started_at = None
+                    self._room_light_brightness = None
                     return
                 if self.settings.turn_off == TIMEOUT:
                     self.memory.timeout_started_at = now
@@ -233,6 +277,7 @@ class RoomController(
                 lit = self._lit_fixtures()
                 if brightness_pct is not None:
                     percent: int | None = max(1, min(100, round(brightness_pct)))
+                    self._room_light_brightness = percent
                     for entity_id in selected:
                         state = self.hass.states.get(entity_id)
                         if state is not None and helpers._dimmable(state):
@@ -380,6 +425,8 @@ class RoomController(
             self._persisted = memory
         # Room Light / brightness sensor report curve %, not per-fixture mapped levels.
         self.brightness = absolute_for_room(self.config, self.schedule.brightness(now))
+        if not self.memory.dimmed_at:
+            self._room_light_brightness = None
         day = self.schedule.local(now).date()
         if self.preview.get("date") != day.isoformat():
             self.preview = self.schedule.preview(

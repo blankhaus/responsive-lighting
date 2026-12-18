@@ -33,18 +33,6 @@ async def async_setup_entry(
                 "vacancy_shutoff",
                 RoomController.sensor_clear_off_allowed,
             ),
-            RoomPolicySensor(
-                entry,
-                area,
-                "manual_hold",
-                lambda room, now: room.memory.hold_until > now,
-            ),
-            RoomPolicySensor(
-                entry,
-                area,
-                "manual_brightness_override",
-                lambda room, now: bool(room.memory.dimmed_at),
-            ),
         ]
     )
 

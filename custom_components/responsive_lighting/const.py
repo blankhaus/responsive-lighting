@@ -4,7 +4,7 @@ from homeassistant.util.hass_dict import HassKey
 
 DOMAIN = "responsive_lighting"
 ROOM_EDITOR_URL: HassKey[str] = HassKey("responsive_lighting_room_editor_url")
-PLATFORMS = ["light", "sensor", "binary_sensor", "button"]
+PLATFORMS = ["light", "sensor", "binary_sensor", "switch"]
 NAME = "Responsive Lighting"
 CONFIG_MINOR_VERSION = 8
 ALLOW = "allow"

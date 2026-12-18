@@ -79,14 +79,6 @@
     }
   },
   "entity": {
-    "button": {
-      "clear_manual_hold": {
-        "name": "Clear Manual Hold"
-      },
-      "resume_scheduled_brightness": {
-        "name": "Resume Scheduled Brightness"
-      }
-    },
     "sensor": {
       "brightness": {
         "name": "Brightness"
@@ -96,17 +88,6 @@
       },
       "next_scheduled_event": {
         "name": "Next Scheduled Event"
-      },
-      "manual_hold_until": {
-        "name": "Manual Hold Until"
-      },
-      "shutoff_catchup": {
-        "name": "Shutoff Catch-Up",
-        "state": {
-          "pending": "Pending",
-          "missed": "Missed",
-          "done": "Done"
-        }
       }
     },
     "light": {
@@ -120,12 +101,14 @@
       },
       "vacancy_shutoff": {
         "name": "Turn Off After Sensor Clears"
-      },
+      }
+    },
+    "switch": {
       "manual_hold": {
-        "name": "Manual Hold Active"
+        "name": "Manual Hold"
       },
       "manual_brightness_override": {
-        "name": "Manual Brightness Override Active"
+        "name": "Manual Brightness Override"
       }
     }
   }

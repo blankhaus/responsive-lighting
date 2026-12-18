@@ -39,7 +39,7 @@ Adaptive Lighting and Circadian Lighting are strong at continuous sun-position C
 - **Per-light ranges and colour** — Expand any area light for min/max brightness (event brightness is a percent of that range) and optional colour when the fixture supports CCT or colour.
 - **Matter On Level sync** — Keeps Matter On Level aligned with the schedule when the entity is enabled, including while the light is off.
 - **Manual overrides** — A manual turn-on uses the current scheduled brightness. An explicit brightness change sticks until the next scheduled brightness point or until the light is switched off. Survives restarts.
-- **Live schedule view** — Each room’s editor charts today’s curve; entities report the active point, next event, holds, and **Shutoff Catch-Up** when shutoff events are configured.
+- **Live schedule view** — Each room’s editor charts today’s curve; entities report the active point, next event, and hold / brightness-override switches.
 - **Diagnostics** — Download a JSON pack from an integration entry or room device (config, schedule preview, Matter calibration, shutoff status, activity trail, recent errors/warnings).
 
 <!-- ha-marketplace:exclude-start -->
@@ -89,7 +89,7 @@ Each room entry covers one area. **Room Settings** includes:
 - Hold, fade, and inactivity — Blank uses Global Settings defaults.
 - **Lights** — Every fixture in the area is managed. Expand a light for min/max brightness (blank = 1–100%) and optional colour when the fixture supports CCT or colour.
 - **Today’s Schedule** — Chart of the selected preset with this room’s policies applied.
-- **Events** — Per-event room policies on top of the preset: which lights run, per-light colour under each selected capable fixture, **Turn on when sensor activates**, **Turn off after sensor clears**, inactivity timeout, and **Turn off lights at this event**. Brightness timing and fade shape stay on the preset. Chart shutoff markers and **Shutoff Catch-Up** follow configured shutoff events.
+- **Events** — Per-event room policies on top of the preset: which lights run, per-light colour under each selected capable fixture, **Turn on when sensor activates**, **Turn off after sensor clears**, inactivity timeout, and **Turn off lights at this event**. Brightness timing and fade shape stay on the preset. Chart markers follow configured turn-off events.
 
 ### Colour and CCT
 
@@ -132,9 +132,9 @@ The first fresh sensor activation after 05:00 can then turn the room lights on.
 
 Enable **Turn off lights at this event** on a preset or room event. At that event the room lights turn off. Brightness on the same event still defines the level used when lights later turn back on from the sensor or a manual switch (for example 1% night brightness is not treated as off). Default has no bedtime shutoff — night relies on inactivity timeout.
 
-The schedule chart draws a dashed marker on shutoff events. The room’s **Shutoff Catch-Up** sensor reports `Done`, `Pending` (waiting on unavailable fixtures), or `Missed` (outstanding while fixtures could report, including after a restart).
+The schedule chart draws a dashed marker on turn-off events. After a restart or while fixtures are unavailable, the controller still applies a due **Turn off lights at this event**; status is on the **Brightness** sensor attributes (`scheduled_turn_off_status`: `done` / `pending` / `missed`) and in diagnostics.
 
-Vacancy and inactivity timeouts still clear lights when room policies allow; scheduled shutoff is separate from **Turn off after sensor clears**.
+Vacancy and inactivity timeouts still clear lights when room policies allow; scheduled turn-off is separate from **Turn off after sensor clears**.
 
 ## Concepts
 
@@ -155,14 +155,12 @@ Each room appears under **Integration entries** with a **Responsive Lighting** d
 
 | Control / entity | Role |
 | --- | --- |
-| **Light** | On/off for managed lights (including lights selected only on individual events). Does not set brightness. |
-| **Brightness** | Current schedule target (and overrides), whether lights are on or off |
+| **Light** | On/off and curve-relative brightness for managed lights (including lights selected only on individual events). The percent is mapped through each fixture’s min/max. |
+| **Brightness** | Current schedule target (and overrides), whether lights are on or off; also carries scheduled turn-off status attributes |
 | **Active Scheduled Point** / **Next Scheduled Event** | Where the curve is now and what comes next |
-| **Manual Hold Until** | When a manual power hold ends |
-| **Shutoff Catch-Up** | `Pending` / `Missed` / `Done` for the latest due scheduled shutoff (see [Scheduled shutoff](#scheduled-shutoff-when-configured)) |
-| Binary sensors | Sensor turn-on, vacancy shutoff, manual hold, and brightness override active |
-| **Clear Manual Hold** | Resume normal power rules |
-| **Resume Scheduled Brightness** | Clear brightness overrides and fade lights back to the schedule |
+| **Manual Hold** | Switch: pauses sensor power rules after a manual on/off (or turn it on yourself); shows `hold_until` |
+| **Manual Brightness Override** | Switch: on while a manual brightness change is sticking; turn off to fade back to the schedule |
+| Binary sensors | **Turn On When Sensor Activates** and **Turn Off After Sensor Clears** |
 
 For a support dump, open the room entry or device menu and choose **Download diagnostics**.
 
@@ -172,15 +170,11 @@ For a support dump, open the room entry or device menu and choose **Download dia
 
 **Colour jumps instead of fading.** Expected. Brightness can transition between events; colour applies as a step at the event that sets it.
 
-**Room Light does not dim.** The room **Light** entity is on/off only. Use the **Brightness** sensor for the schedule target, or control managed fixtures / **Resume Scheduled Brightness**.
-
 **Matter turn-ons miss the schedule.** Confirm the light’s On Level number entity is enabled and online. A failed sync raises a repair; fix the device, then let the next successful write clear it.
 
 **Room will not start / missing curve preset.** Open Room Settings, choose a **Curve Preset**, save, and reload the integration if a repair is still open.
 
 **Solar times look wrong at high latitude.** When Astral cannot resolve an event, the schedule uses estimated fallback times. Check latitude/longitude and time zone.
-
-**Shutoff Catch-Up stays Done.** Normal when no scheduled shutoff event is due. Catch-Up only tracks configured shutoff events.
 
 **Editor blank after update.** Open Room Settings once after updating; versioned asset URLs recover a stale Companion cache. After the first install, reload the app once so the editor module registers.
 

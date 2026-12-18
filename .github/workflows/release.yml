@@ -1,0 +1,129 @@
+# Create the GitHub Release after main is updated.
+name: Release
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+jobs:
+  release:
+    name: Tag and GitHub Release
+    if: github.repository == 'blankhaus/responsive-lighting'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Tag tip and publish Release
+        env:
+          GH_TOKEN: ${{ secrets.PUBLIC_RELEASE_TOKEN }}
+          TIP_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+          if [[ -z "${GH_TOKEN}" ]]; then
+            echo "::error::Add repository secret PUBLIC_RELEASE_TOKEN so the Release can be published as the repository owner."
+            exit 1
+          fi
+          python3 - <<'PY'
+          import json
+          import os
+          import re
+          import urllib.error
+          import urllib.request
+
+          api = "https://api.github.com"
+          repo = os.environ["GITHUB_REPOSITORY"]
+          token = os.environ["GH_TOKEN"]
+          tip = os.environ["TIP_SHA"]
+
+          def request(method, path, body=None, allow_404=False):
+              data = None if body is None else json.dumps(body).encode("utf-8")
+              req = urllib.request.Request(
+                  f"{api}{path}",
+                  data=data,
+                  method=method,
+                  headers={
+                      "Accept": "application/vnd.github+json",
+                      "Authorization": f"Bearer {token}",
+                      "X-GitHub-Api-Version": "2022-11-28",
+                      "User-Agent": "responsive-lighting-release",
+                      "Content-Type": "application/json",
+                  },
+              )
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      raw = resp.read()
+                      return json.loads(raw.decode("utf-8")) if raw else None
+              except urllib.error.HTTPError as exc:
+                  if allow_404 and exc.code == 404:
+                      return None
+                  detail = exc.read().decode("utf-8", errors="replace")
+                  raise SystemExit(f"GitHub API {method} {path} failed ({exc.code}): {detail}")
+
+          manifest = json.loads(
+              open("custom_components/responsive_lighting/manifest.json", encoding="utf-8").read()
+          )
+          version = str(manifest.get("version") or "").strip()
+          if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+              raise SystemExit(f"manifest version must be X.Y.Z, got {version!r}")
+
+          changelog = open("CHANGELOG.md", encoding="utf-8").read().splitlines()
+          header = re.compile(rf"^##\s+{re.escape(version)}\s*$")
+          any_header = re.compile(r"^##\s+")
+          start = None
+          for i, line in enumerate(changelog):
+              if header.match(line):
+                  start = i + 1
+                  break
+          notes = version
+          if start is not None:
+              end = len(changelog)
+              for j in range(start, len(changelog)):
+                  if any_header.match(changelog[j]):
+                      end = j
+                      break
+              body = "\n".join(changelog[start:end]).strip()
+              if body:
+                  notes = body
+
+          tag = f"v{version}"
+          existing = request("GET", f"/repos/{repo}/git/ref/tags/{tag}", allow_404=True)
+          if existing:
+              obj = existing.get("object") or {}
+              tagged = obj.get("sha")
+              if obj.get("type") == "tag" and tagged:
+                  tag_obj = request("GET", f"/repos/{repo}/git/tags/{tagged}")
+                  tagged = ((tag_obj or {}).get("object") or {}).get("sha")
+              if tagged != tip:
+                  raise SystemExit(
+                      f"tag {tag} points at {tagged}, expected main tip {tip}"
+                  )
+              print(f"tag {tag} already on {tip}")
+          else:
+              request(
+                  "POST",
+                  f"/repos/{repo}/git/refs",
+                  {"ref": f"refs/tags/{tag}", "sha": tip},
+              )
+              print(f"Created tag {tag} → {tip}")
+
+          release = request("GET", f"/repos/{repo}/releases/tags/{tag}", allow_404=True)
+          if release:
+              print(f"Release {tag} already exists")
+          else:
+              request(
+                  "POST",
+                  f"/repos/{repo}/releases",
+                  {
+                      "tag_name": tag,
+                      "name": version,
+                      "body": notes,
+                      "draft": False,
+                      "prerelease": False,
+                  },
+              )
+              print(f"Created GitHub Release {tag}")
+          PY

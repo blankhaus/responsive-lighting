@@ -2,7 +2,7 @@
 
 from datetime import UTC, datetime
 from math import isfinite
-from typing import Any, ClassVar
+from typing import Any
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -20,7 +20,7 @@ from homeassistant.util import dt as dt_util
 from homeassistant.util import slugify
 
 from .brightness import absolute_for_light, light_range
-from .const import SHUTOFF_CATCHUP_PENDING, SHUTOFF_CATCHUP_STATES
+from .const import SHUTOFF_CATCHUP_PENDING
 from .controller import RoomController
 from .entity import RoomEntity
 from .on_level import matter_scale_diagnostics
@@ -49,10 +49,6 @@ async def async_setup_entry(
             SensorDeviceClass.TIMESTAMP,
             old_unique_key="next_schedule_event",
         ),
-        RoomScheduleStatus(
-            entry, area, "manual_hold_until", SensorDeviceClass.TIMESTAMP
-        ),
-        ShutoffCatchupSensor(entry, area),
     ]
     entities.extend(
         LightMappedBrightnessSensor(entry, area, entity_id)
@@ -84,6 +80,10 @@ class RoomScheduleSensor(RoomEntity, SensorEntity):
         """Return state useful for diagnostics and schedule previews."""
         memory = self._room.memory
         hold_until = self._room.active_hold_until
+        now = dt_util.utcnow().timestamp()
+        due = self._room.schedule.scheduled_shutoff(now)
+        last = memory.last_scheduled_off
+        status = self._room.shutoff_catchup_status(now)
         matter_scales = {
             entity_id: scale
             for entity_id in sorted(self._room.lights)
@@ -99,6 +99,18 @@ class RoomScheduleSensor(RoomEntity, SensorEntity):
             if hold_until is not None
             else None,
             "manual_brightness_lights": sorted(memory.dimmed_at),
+            "scheduled_turn_off_status": status,
+            "scheduled_turn_off_due": datetime.fromtimestamp(due, UTC).isoformat()
+            if due is not None
+            else None,
+            "scheduled_turn_off_last": datetime.fromtimestamp(last, UTC).isoformat()
+            if last
+            else None,
+            "scheduled_turn_off_waiting_for": sorted(
+                self._room.unavailable_fixtures()
+            )
+            if status == SHUTOFF_CATCHUP_PENDING
+            else [],
             "matter_on_level_scales": matter_scales,
             "schedule": self._room.preview,
         }
@@ -126,11 +138,6 @@ class RoomScheduleStatus(RoomEntity, SensorEntity):
 
     @property
     def native_value(self) -> datetime | str | None:
-        if self._key == "manual_hold_until":
-            deadline = self._room.active_hold_until
-            return (
-                datetime.fromtimestamp(deadline, UTC) if deadline is not None else None
-            )
         if self._key == "next_scheduled_event":
             return self._next_event()[0]
         return self._room.schedule.active_change(dt_util.utcnow().timestamp())
@@ -140,41 +147,6 @@ class RoomScheduleStatus(RoomEntity, SensorEntity):
         if self._key == "next_scheduled_event":
             return {"event": self._next_event()[1]}
         return None
-
-
-class ShutoffCatchupSensor(RoomEntity, SensorEntity):
-    """Expose bedtime/scheduled shutoff catch-up after restarts."""
-
-    _attr_device_class = SensorDeviceClass.ENUM
-    _attr_options: ClassVar[list[str]] = list(SHUTOFF_CATCHUP_STATES)
-    _attr_icon = "mdi:weather-night"
-
-    def __init__(
-        self, entry: ConfigEntry[RoomController], area: ar.AreaEntry | None
-    ) -> None:
-        super().__init__(entry, area, "shutoff_catchup", "sensor")
-
-    @property
-    def native_value(self) -> str:
-        return self._room.shutoff_catchup_status()
-
-    @property
-    def extra_state_attributes(self) -> dict[str, Any]:
-        now = dt_util.utcnow().timestamp()
-        due = self._room.schedule.scheduled_shutoff(now)
-        last = self._room.memory.last_scheduled_off
-        waiting = sorted(self._room.unavailable_fixtures())
-        return {
-            "due": datetime.fromtimestamp(due, UTC).isoformat()
-            if due is not None
-            else None,
-            "last_scheduled_off": datetime.fromtimestamp(last, UTC).isoformat()
-            if last
-            else None,
-            "waiting_for": waiting
-            if self.native_value == SHUTOFF_CATCHUP_PENDING
-            else [],
-        }
 
 
 class LightMappedBrightnessSensor(RoomEntity, SensorEntity):

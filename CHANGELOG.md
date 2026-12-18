@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.0.2
+
+- Room controls use **Manual Hold** and **Manual Brightness Override** switches (state plus clear) instead of separate Active sensors and one-shot buttons.
+- Removed the **Shutoff Catch-Up** sensor; scheduled turn-off status is on the **Brightness** sensor attributes and in diagnostics.
+- The room **Light** control sets curve-relative brightness (mapped per fixture), not only on/off.
+
 ## 1.0.1
 
 - Schedule brightness fades no longer re-send colour on every reconcile step, which prevented CCT/HS flip-flopping on dual-mode lights that were set to a color.
@@ -16,5 +22,5 @@ Daylight-aware room lighting for Home Assistant — editable day curves, per-roo
 - **Per-light ranges and colour** — Min/max brightness per fixture. Optional White (CCT), Color (HS), or Unset; colour steps at the event (no fade); only capable lights get colour.
 - **Matter On Level** — Keeps On Level on the schedule when the entity is enabled, including while the light is off.
 - **Manual control** — Manual on uses the current scheduled brightness. An explicit brightness change holds until the next scheduled point or off. Survives restarts.
-- **Live schedule** — Chart in Global and Room settings; entities for the active point, next event, holds, and shutoff catch-up when shutoff is configured.
+- **Live schedule** — Chart in Global and Room settings; entities for the active point, next event, and hold / brightness-override controls.
 - **Diagnostics** — Download a JSON pack from an entry or room device (no live Matter cluster reads while packing).
