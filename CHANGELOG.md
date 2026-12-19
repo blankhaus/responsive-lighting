@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.0.3
+
+- Door / window / opening contacts chosen as the room **Sensor** use door-close timing (they were incorrectly treated as occupancy).
+- Diagnostics downloads skip dense chart series and never touch the live Matter node stack on brightness sync paths that could stall Home Assistant.
+
 ## 1.0.2
 
 - Room controls use **Manual Hold** and **Manual Brightness Override** switches (state plus clear) instead of separate Active sensors and one-shot buttons.

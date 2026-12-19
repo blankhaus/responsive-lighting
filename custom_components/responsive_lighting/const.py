@@ -15,6 +15,8 @@ DOOR = "door"
 VACANCY = "vacancy"
 DOOR_CLOSED = "door_closed"
 TIMEOUT = "timeout"
+# Home Assistant binary_sensor device classes that mean open/closed contact.
+DOOR_SENSOR_CLASSES = frozenset({"door", "garage_door", "window", "opening"})
 
 SHUTOFF_CATCHUP_PENDING = "pending"
 SHUTOFF_CATCHUP_MISSED = "missed"

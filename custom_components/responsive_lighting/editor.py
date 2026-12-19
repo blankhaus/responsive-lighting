@@ -29,12 +29,9 @@ from .const import (
     BLOCK,
     DEFAULTS,
     DOMAIN,
-    DOOR,
     DOOR_CLOSED,
     MANUAL,
-    OCCUPANCY,
     ROOM_EDITOR_URL,
-    TIMEOUT,
     VACANCY,
 )
 from .controller import (
@@ -55,6 +52,7 @@ from .presets import (
     resolve_triggers,
 )
 from .schedule import Settings
+from .sensor_mode import apply_sensor_mode
 from .timeline import SOLAR_LABELS, Change
 
 GLOBAL_ID = "responsive_lighting_global_defaults"
@@ -492,13 +490,9 @@ def apply_draft(
         )
     else:
         values["lights"] = list(draft.get("lights") or values.get("lights") or [])
-    if sensor := values["sensor"]:
-        values["turn_on"] = DOOR if sensor == values.get("door") else OCCUPANCY
-        values["turn_off"] = DOOR_CLOSED if sensor == values.get("door") else VACANCY
-    else:
-        values["turn_on"] = MANUAL
-        if values.get("turn_off") != TIMEOUT or not draft.get("timeout_minutes"):
-            values["turn_off"] = MANUAL
+    if not values.get("timeout_minutes") and draft.get("timeout_minutes"):
+        values["timeout_minutes"] = draft["timeout_minutes"]
+    apply_sensor_mode(values, hass=hass)
     for key in GUARDED_FIELDS:
         if key in draft:
             values[key] = draft[key]

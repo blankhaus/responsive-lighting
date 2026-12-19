@@ -110,13 +110,25 @@ def _sensor_state(hass: HomeAssistant, entity_id: str | None) -> dict[str, Any] 
 
 
 def _schedule_preview(room: RoomController, now: float) -> dict[str, Any]:
+    """Return a compact schedule snapshot for the download pack.
+
+    Drop dense chart series (minutes / brightness / clock_labels). Those arrays
+    are only needed by the live editor chart and can make Companion downloads
+    large and slow over mobile links.
+    """
     preview = room.preview
     if not preview:
         day = room.schedule.local(now).date()
         preview = room.schedule.preview(
             day, lambda lights: scheduled_light_names(room.hass, lights)
         )
-    return _json_safe(preview)
+    compact = {
+        key: value
+        for key, value in preview.items()
+        if key not in {"minutes", "brightness", "clock_labels", "ticks", "tick_labels"}
+    }
+    compact["sample_count"] = len(preview.get("minutes") or [])
+    return _json_safe(compact)
 
 
 def _shutoff_status(room: RoomController, now: float) -> dict[str, Any]:
@@ -239,8 +251,8 @@ async def async_get_config_entry_diagnostics(
 ) -> dict[str, Any]:
     """Return diagnostics for a config entry (Download diagnostics in the UI)."""
     # Pack builders stay on the event loop (hass registries/states are not
-    # thread-safe). Matter node/chip reads were removed from the pack so this
-    # cannot stall Download diagnostics.
+    # thread-safe). Never call into the Matter chip stack from this path, and
+    # keep the pack compact so Companion downloads finish promptly.
     return build_diagnostics_pack(hass, entry)
 
 

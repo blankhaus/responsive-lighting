@@ -46,6 +46,7 @@ from .matter_sync import MatterSyncMixin
 from .policy import LightCommand, RoomMemory
 from .reconcile import ReconcileMixin
 from .schedule import DAY, Settings
+from .sensor_mode import apply_sensor_mode, configured_sensor
 from .shutoff import ShutoffMixin
 from .solar import schedule_for_room
 
@@ -80,7 +81,7 @@ class RoomController(
         self, hass: HomeAssistant, entry_id: str, config: dict[str, Any]
     ) -> None:
         self.hass = hass
-        self.config = config
+        self.config = apply_sensor_mode(dict(config), hass=hass)
         self.settings = Settings.from_config(self.config)
         self.schedule = schedule_for_room(self.hass, self.settings, self.config)
         self.store = room_store(hass, entry_id)
@@ -132,11 +133,7 @@ class RoomController(
 
     def _configured_sensor(self) -> str | None:
         """Return the room sensor, including legacy dual-sensor configs."""
-        return (
-            self.config.get("sensor")
-            or self.config.get("activation_sensor")
-            or self.config.get("clear_sensor")
-        )
+        return configured_sensor(self.config)
 
     @property
     def activation_sensor(self) -> str | None:

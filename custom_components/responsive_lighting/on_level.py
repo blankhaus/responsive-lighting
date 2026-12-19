@@ -252,10 +252,18 @@ def _on_level_entity(
 def _range_for(
     hass: HomeAssistant, light: er.RegistryEntry, endpoint_id: int
 ) -> tuple[int, int] | None:
+    """Return the Matter level range for On Level writes.
+
+    Prefer a learned calibration. Do **not** read the live Matter node /
+    chip stack here: those sync attribute lookups can stall the Home Assistant
+    event loop for minutes and leave Download diagnostics (and the UI) hung.
+    Uncalibrated fixtures use the standard Matter 1–254 span until observation
+    learns a tighter range.
+    """
     calibrated = _calibrated_ranges(hass).get(light.entity_id)
     if calibrated is not None:
         return calibrated
-    return _matter_level_range(hass, light, endpoint_id)
+    return (1, 254)
 
 
 @callback
@@ -287,8 +295,8 @@ def observe_brightness_scale(
         level = int(float(state.state))
     except (TypeError, ValueError):
         return
-    cluster = _matter_level_range(hass, light, endpoint_id) or (1, 254)
-    low, high = cluster
+    # Avoid live Matter node reads (event-loop stalls). Use calibration or 1–254.
+    low, high = _range_for(hass, light, endpoint_id) or (1, 254)
     if level < 1 or level > 254:
         return
     expected = round(low + (high - low) * brightness / 255)
@@ -321,7 +329,7 @@ def observe_brightness_scale(
         _LOGGER.debug(
             "Calibrated Matter brightness range for %s: %s → %s (on_level=%s, brightness=%s)",
             entity_id,
-            previous or cluster,
+            previous or (low, high),
             calibrated,
             level,
             brightness,
