@@ -21,11 +21,39 @@ _LOGGER = logging.getLogger(__name__)
 _RANGE_DATA = "responsive_lighting_matter_ranges"
 _RANGE_STORE = "responsive_lighting_matter_ranges_store"
 _STORE_DELAY = 0.5
+# Reject collapsed scales (for example 250–254) learned from stale On Level vs a
+# near-minimum reported brightness. Real compressed floors (≈7%–100%) keep a
+# much wider span.
+_MIN_CALIBRATED_SPAN = 24
+
+
+def _valid_calibrated_range(minimum: int, maximum: int) -> bool:
+    """Return whether a learned On Level span is usable for mapping."""
+    return (
+        1 <= minimum < maximum <= 254
+        and (maximum - minimum) >= _MIN_CALIBRATED_SPAN
+    )
 
 
 def _calibrated_ranges(hass: HomeAssistant) -> dict[str, tuple[int, int]]:
     """Return per-hass calibrated Matter level ranges."""
     return hass.data.setdefault(_RANGE_DATA, {})
+
+
+def _drop_invalid_calibrated_range(
+    hass: HomeAssistant, entity_id: str
+) -> None:
+    """Forget a persisted scale that is too narrow to map brightness usefully."""
+    ranges = _calibrated_ranges(hass)
+    previous = ranges.pop(entity_id, None)
+    if previous is None:
+        return
+    _schedule_persist(hass)
+    _LOGGER.debug(
+        "Dropped collapsed Matter brightness range for %s: %s",
+        entity_id,
+        previous,
+    )
 
 
 def _matter_ranges_store(hass: HomeAssistant) -> Store[dict[str, Any]]:
@@ -42,6 +70,7 @@ def _serialize_ranges(hass: HomeAssistant) -> dict[str, Any]:
         "ranges": {
             entity_id: [minimum, maximum]
             for entity_id, (minimum, maximum) in _calibrated_ranges(hass).items()
+            if _valid_calibrated_range(minimum, maximum)
         }
     }
 
@@ -72,7 +101,7 @@ def _parse_stored_ranges(data: dict[str, Any] | None) -> dict[str, tuple[int, in
             minimum, maximum = int(pair[0]), int(pair[1])
         except (TypeError, ValueError):
             continue
-        if 1 <= minimum < maximum <= 254:
+        if _valid_calibrated_range(minimum, maximum):
             ranges[entity_id] = (minimum, maximum)
     return ranges
 
@@ -85,9 +114,21 @@ async def async_setup_matter_ranges(hass: HomeAssistant) -> None:
     # Prefer already-learned in-memory values if setup races with observation.
     for entity_id, calibrated in loaded.items():
         ranges.setdefault(entity_id, calibrated)
-    if loaded:
+    # Drop collapsed ranges left from earlier builds (and rewrite storage).
+    dropped = [
+        entity_id
+        for entity_id, (minimum, maximum) in list(ranges.items())
+        if not _valid_calibrated_range(minimum, maximum)
+    ]
+    for entity_id in dropped:
+        ranges.pop(entity_id, None)
+    if dropped:
+        _schedule_persist(hass)
+    if loaded or dropped:
         _LOGGER.debug(
-            "Restored Matter On Level scales for %s light(s)", len(loaded)
+            "Restored Matter On Level scales for %s light(s)%s",
+            len(ranges),
+            f" (dropped {len(dropped)} collapsed)" if dropped else "",
         )
 
 
@@ -100,7 +141,13 @@ def calibrated_range(
     hass: HomeAssistant, entity_id: str
 ) -> tuple[int, int] | None:
     """Return the persisted calibrated Matter level range for a light, if any."""
-    return _calibrated_ranges(hass).get(entity_id)
+    bounds = _calibrated_ranges(hass).get(entity_id)
+    if bounds is None:
+        return None
+    if not _valid_calibrated_range(*bounds):
+        _drop_invalid_calibrated_range(hass, entity_id)
+        return None
+    return bounds
 
 
 def matter_scale_diagnostics(
@@ -155,18 +202,20 @@ def matter_calibration_for_lights(
     Cluster bounds remain available to runtime sync via ``_matter_level_range``.
     """
     registry = er.async_get(hass)
-    calibrated = _calibrated_ranges(hass)
     managed = set(lights)
     fixtures: list[dict[str, object]] = []
+    learned: dict[str, list[int]] = {}
     for entity_id in sorted(managed):
+        # calibrated_range drops collapsed spans so packs do not advertise them.
+        active = calibrated_range(hass, entity_id)
+        if active is not None:
+            learned[entity_id] = list(active)
         light = registry.async_get(entity_id)
         row: dict[str, object] = {
             "light": entity_id,
             "platform": None if light is None else light.platform,
-            "calibrated_range": list(calibrated[entity_id])
-            if entity_id in calibrated
-            else None,
-            "using_calibration": entity_id in calibrated,
+            "calibrated_range": list(active) if active else None,
+            "using_calibration": active is not None,
             "on_level": None,
         }
         if light is None:
@@ -178,7 +227,6 @@ def matter_calibration_for_lights(
             continue
         on_level_id, _endpoint_id, _ = resolved
         state = hass.states.get(on_level_id)
-        active = calibrated.get(entity_id)
         row.update(
             {
                 "on_level": {
@@ -192,11 +240,7 @@ def matter_calibration_for_lights(
         )
         fixtures.append(row)
     return {
-        "learned_ranges": {
-            entity_id: list(bounds)
-            for entity_id, bounds in sorted(calibrated.items())
-            if entity_id in managed
-        },
+        "learned_ranges": learned,
         "fixtures": fixtures,
     }
 
@@ -258,9 +302,10 @@ def _range_for(
     chip stack here: those sync attribute lookups can stall the Home Assistant
     event loop for minutes and leave Download diagnostics (and the UI) hung.
     Uncalibrated fixtures use the standard Matter 1–254 span until observation
-    learns a tighter range.
+    learns a tighter range. Collapsed scales are dropped so mapping falls back
+    to 1–254.
     """
-    calibrated = _calibrated_ranges(hass).get(light.entity_id)
+    calibrated = calibrated_range(hass, light.entity_id)
     if calibrated is not None:
         return calibrated
     return (1, 254)
@@ -287,7 +332,7 @@ def observe_brightness_scale(
     resolved = _on_level_entity(registry, light)
     if resolved is None:
         return
-    on_level_id, endpoint_id, _ = resolved
+    on_level_id, _endpoint_id, _ = resolved
     state = hass.states.get(on_level_id)
     if state is None or state.state in (STATE_UNKNOWN, STATE_UNAVAILABLE):
         return
@@ -295,8 +340,10 @@ def observe_brightness_scale(
         level = int(float(state.state))
     except (TypeError, ValueError):
         return
-    # Avoid live Matter node reads (event-loop stalls). Use calibration or 1–254.
-    low, high = _range_for(hass, light, endpoint_id) or (1, 254)
+    # Avoid live Matter node reads (event-loop stalls). Prefer a valid learned
+    # scale, otherwise the standard Matter 1–254 span. Learn against the full
+    # cluster span so a collapsed prior calibration cannot reinforce itself.
+    low, high = 1, 254
     if level < 1 or level > 254:
         return
     expected = round(low + (high - low) * brightness / 255)
@@ -318,7 +365,7 @@ def observe_brightness_scale(
         if level > maximum:
             maximum = level
             minimum = min(minimum, maximum - 1)
-    if not 1 <= minimum < maximum <= 254:
+    if not _valid_calibrated_range(minimum, maximum):
         return
     ranges = _calibrated_ranges(hass)
     previous = ranges.get(entity_id)

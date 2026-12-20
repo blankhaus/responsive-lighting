@@ -159,6 +159,61 @@ class RoomController(
         deadline = self.memory.hold_until
         return deadline if deadline > helpers._timestamp() else None
 
+    async def async_set_manual(
+        self, active: bool, parent_id: str | None = None
+    ) -> None:
+        """Start or clear both manual hold and brightness override together."""
+        if not active:
+            await self.async_clear_manual(parent_id)
+            return
+        async with self._lock:
+            now = helpers._timestamp()
+            if self._closed or not self._started:
+                return
+            if self.settings.manual_hold > 0:
+                self.memory.hold_until = max(
+                    self.memory.hold_until, now + self.settings.manual_hold
+                )
+            # Lock current levels on lit fixtures so schedule ticks do not move them.
+            for entity_id in self._lit_fixtures():
+                state = self.hass.states.get(entity_id)
+                if state is not None and helpers._dimmable(state):
+                    self.memory.dimmed_at[entity_id] = now
+            try:
+                await self._reconcile(now, parent_id)
+            finally:
+                now = helpers._timestamp()
+                self._publish(now)
+                if not self._closed:
+                    self._arm(now)
+
+    async def async_clear_manual(self, parent_id: str | None = None) -> None:
+        """Clear hold and brightness overrides, then resume the schedule."""
+        async with self._lock:
+            now = helpers._timestamp()
+            if self._closed or not self._started:
+                return
+            hold_active = self.memory.hold_until > now
+            had_override = bool(self.memory.dimmed_at)
+            if not hold_active and not had_override:
+                return
+            if hold_active:
+                self.memory.hold_until = 0
+                self._hold_cleared_at = now
+            if had_override:
+                self._brightness_resumed_at = now
+                self.memory.dimmed_at.clear()
+                self._room_light_brightness = None
+                self._explicit.clear()
+            self._clear_expired(now)
+            try:
+                await self._reconcile(now, parent_id)
+            finally:
+                now = helpers._timestamp()
+                self._publish(now)
+                if not self._closed:
+                    self._arm(now)
+
     async def async_set_manual_hold(
         self, active: bool, parent_id: str | None = None
     ) -> None:
@@ -203,7 +258,7 @@ class RoomController(
         """Clear brightness overrides when turned off; turning on is a no-op.
 
         Overrides start when a fixture's brightness is changed manually. The
-        switch only reflects that state and clears it (resume the schedule).
+        combined Manual switch reflects that state and clears it with hold.
         """
         if active:
             return
@@ -237,8 +292,10 @@ class RoomController(
         brightness_pct: int | None = None,
         transition: float | None = None,
         parent_id: str | None = None,
+        lights: set[str] | None = None,
+        reason: str | None = None,
     ) -> None:
-        """Apply a manual on/off or brightness change from the room Light control.
+        """Apply a manual on/off or brightness change from a Light control.
 
         ``brightness_pct`` is curve-relative (1–100), same as the schedule. Each
         fixture is mapped through its own min/max range when commanded.
@@ -257,24 +314,39 @@ class RoomController(
                 if transition is None
                 else max(0.0, float(transition))
             )
+            command_reason = reason or (
+                "room_light_turn_on" if on else "room_light_turn_off"
+            )
             try:
                 if not on:
-                    lit = self._lit_fixtures()
+                    lit = (
+                        lights & self._lit_fixtures()
+                        if lights is not None
+                        else self._lit_fixtures()
+                    )
                     if lit:
                         await self._command(
-                            lit, 0, duration, parent_id, reason="room_light_turn_off"
+                            lit, 0, duration, parent_id, reason=command_reason
                         )
-                    self.memory.door_closed_at = None
-                    self.memory.timeout_started_at = None
-                    self._room_light_brightness = None
+                    if lights is None:
+                        self.memory.door_closed_at = None
+                        self.memory.timeout_started_at = None
+                        self._room_light_brightness = None
+                    else:
+                        for entity_id in lights:
+                            self.memory.dimmed_at.pop(entity_id, None)
+                            self._explicit.pop(entity_id, None)
                     return
                 if self.settings.turn_off == TIMEOUT:
                     self.memory.timeout_started_at = now
-                selected = self._selected(now)
+                selected = (
+                    lights & self.lights if lights is not None else self._selected(now)
+                )
                 lit = self._lit_fixtures()
                 if brightness_pct is not None:
                     percent: int | None = max(1, min(100, round(brightness_pct)))
-                    self._room_light_brightness = percent
+                    if lights is None:
+                        self._room_light_brightness = percent
                     for entity_id in selected:
                         state = self.hass.states.get(entity_id)
                         if state is not None and helpers._dimmable(state):
@@ -283,14 +355,14 @@ class RoomController(
                     fade = duration
                 else:
                     percent = self.schedule.brightness(now)
-                    fade = 0 if not lit else duration
+                    fade = 0 if not (selected & lit) else duration
                 if selected:
                     await self._command(
                         selected,
                         percent,
                         fade,
                         parent_id,
-                        reason="room_light_turn_on",
+                        reason=command_reason,
                     )
             finally:
                 now = helpers._timestamp()

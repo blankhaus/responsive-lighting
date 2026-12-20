@@ -68,6 +68,23 @@ def absolute_for_light(
     return map_relative(percent, *light_range(config, entity_id, globals_))
 
 
+def relative_from_absolute(
+    config: Mapping[str, Any],
+    entity_id: str,
+    absolute: int | float,
+    globals_: Mapping[str, Any] | None = None,
+) -> int:
+    """Invert ``absolute_for_light`` for fixture Light controls."""
+    low, high = light_range(config, entity_id, globals_)
+    if high < low:
+        low, high = high, low
+    level = clamp_percent(absolute)
+    if high == low:
+        return level
+    # absolute = low + (percent - 1) / 99 * (high - low)
+    return clamp_percent(1 + (level - low) * 99 / (high - low))
+
+
 def absolute_for_room(
     config: Mapping[str, Any],
     percent: int | float | None,

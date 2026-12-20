@@ -1247,9 +1247,12 @@ class ResponsiveLightingSettings extends HTMLElement {
     const article = button.closest("article[data-index]");
     const index = Number(article?.dataset.index);
     if (action === "edit") {
+      // Closing collapses a tall form; the dialog scroll stays put, so the event
+      // can end up above the viewport. Re-align after render (global + room).
       if (this._open.has(index)) this._open.delete(index);
       else this._open.add(index);
       this._renderEvents();
+      this._scrollEventIntoView(index);
       return;
     }
     if (!this._options.defaults) return;
@@ -1267,7 +1270,15 @@ class ResponsiveLightingSettings extends HTMLElement {
     this._syncEditingPreset();
     this._renderEvents();
     this._changed();
-    if (action === "add") this._events.lastElementChild?.scrollIntoView({block:"nearest"});
+    if (action === "add") this._scrollEventIntoView(rows.length - 1);
+  }
+
+  _scrollEventIntoView(index) {
+    requestAnimationFrame(() => {
+      this._events
+        ?.querySelector(`article[data-index="${index}"]`)
+        ?.scrollIntoView({ block: "nearest", inline: "nearest" });
+    });
   }
 
   _changed() {

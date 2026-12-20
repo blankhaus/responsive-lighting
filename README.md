@@ -6,7 +6,7 @@ Daylight-aware room lighting for Home Assistant. Build a brightness curve from c
 
 1. **Global Settings** — Shared fade / hold / timeout defaults, plus one or more **curve presets** (the day’s brightness points and optional scheduled shutoff).
 2. **Rooms** — One entry per Home Assistant area. Pick a preset, choose a sensor, and tune which lights run and when the sensor may turn lights on or clear them.
-3. **Live schedule** — Each room follows today’s curve. Manual on/off and brightness changes can hold or override until the next scheduled point. Matter On Level stays aligned when the fixture supports it.
+3. **Live schedule** — Each room follows today’s curve. Manual on/off starts a timed hold; a hand-set brightness sticks while the room would stay lit. Matter On Level stays aligned when the fixture supports it.
 
 ## The Default curve
 
@@ -38,7 +38,7 @@ Adaptive Lighting and Circadian Lighting are strong at continuous sun-position C
 - **Shared defaults** — Hold, fade, and inactivity timeout live in Global Settings. Leave a room field blank to inherit them.
 - **Per-light ranges and colour** — Expand any area light for min/max brightness (event brightness is a percent of that range) and optional colour when the fixture supports CCT or colour.
 - **Matter On Level sync** — Keeps Matter On Level aligned with the schedule when the entity is enabled, including while the light is off.
-- **Manual overrides** — A manual turn-on uses the current scheduled brightness. An explicit brightness change sticks until the next scheduled brightness point or until the light is switched off. Survives restarts.
+- **Manual overrides** — A manual turn-on uses the current scheduled brightness. An explicit brightness change sticks while the room would stay lit under inactivity rules (clears on vacancy/timeout, Manual clear, or turning the light off). Survives restarts.
 - **Live schedule view** — Each room’s editor charts today’s curve; entities report the active point, next event, and hold / brightness-override switches.
 - **Diagnostics** — Download a JSON pack from an integration entry or room device (config, schedule preview, Matter calibration, shutoff status, activity trail, recent errors/warnings).
 
@@ -132,7 +132,7 @@ The first fresh sensor activation after 05:00 can then turn the room lights on.
 
 Enable **Turn off lights at this event** on a preset or room event. At that event the room lights turn off. Brightness on the same event still defines the level used when lights later turn back on from the sensor or a manual switch (for example 1% night brightness is not treated as off). Default has no bedtime shutoff — night relies on inactivity timeout.
 
-The schedule chart draws a dashed marker on turn-off events. After a restart or while fixtures are unavailable, the controller still applies a due **Turn off lights at this event**; status is on the **Brightness** sensor attributes (`scheduled_turn_off_status`: `done` / `pending` / `missed`) and in diagnostics.
+The schedule chart draws a dashed marker on turn-off events. After a restart or while fixtures are unavailable, the controller still applies a due **Turn off lights at this event**; status is on **Active Event** attributes (`scheduled_turn_off_status`: `done` / `pending` / `missed`) and in diagnostics.
 
 Vacancy and inactivity timeouts still clear lights when room policies allow; scheduled turn-off is separate from **Turn off after sensor clears**.
 
@@ -142,7 +142,7 @@ Vacancy and inactivity timeouts still clear lights when room policies allow; sch
 | --- | --- |
 | **Preset** | A named Global Settings curve: event times, brightness, and fade shape. Rooms share presets. |
 | **Policy** | Per-room, per-event rules on top of the preset: which lights run, per-light colour, sensor turn-on / vacancy shutoff, inactivity timeout, and optional scheduled shutoff. |
-| **Override** | A manual brightness change that sticks until the next scheduled brightness point or until the light is switched off. Survives restarts. |
+| **Override** | A manual brightness change that sticks while the room would stay lit; clears on vacancy/timeout, Manual clear, or turning the light off. Survives restarts. |
 | **Hold** | After you turn lights on or off yourself, normal sensor power rules pause until the hold ends (or you clear it). |
 | **Colour Unset** | No colour change for that light at this event; prior colour for the light remains in effect. |
 | **Matter On Level** | On Matter lights with an enabled On Level entity, keeps that level aligned with the schedule so plain turn-ons land on the curve. |
@@ -156,11 +156,9 @@ Each room appears under **Integration entries** with a **Responsive Lighting** d
 | Control / entity | Role |
 | --- | --- |
 | **Light** | On/off and curve-relative brightness for managed lights (including lights selected only on individual events). The percent is mapped through each fixture’s min/max. |
-| **Brightness** | Current schedule target (and overrides), whether lights are on or off; also carries scheduled turn-off status attributes |
-| **Active Scheduled Point** / **Next Scheduled Event** | Where the curve is now and what comes next |
-| **Manual Hold** | Switch: pauses sensor power rules after a manual on/off (or turn it on yourself); shows `hold_until` |
-| **Manual Brightness Override** | Switch: on while a manual brightness change is sticking; turn off to fade back to the schedule |
-| Binary sensors | **Turn On When Sensor Activates** and **Turn Off After Sensor Clears** |
+| **Active Event** / **Next Event** | Where the curve is now and what comes next (policy and shutoff details on Active Event attributes) |
+| **Manual** | Switch: on while hold and/or a brightness override is active; turn off to clear both and resume the schedule |
+| Diagnostic lights | One control per configured light (same name), under Diagnostics |
 
 For a support dump, open the room entry or device menu and choose **Download diagnostics**.
 

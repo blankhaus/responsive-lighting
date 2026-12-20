@@ -80,14 +80,11 @@
   },
   "entity": {
     "sensor": {
-      "brightness": {
-        "name": "Brightness"
+      "active_event": {
+        "name": "Active Event"
       },
-      "active_scheduled_point": {
-        "name": "Active Scheduled Point"
-      },
-      "next_scheduled_event": {
-        "name": "Next Scheduled Event"
+      "next_event": {
+        "name": "Next Event"
       }
     },
     "light": {
@@ -95,20 +92,9 @@
         "name": "Light"
       }
     },
-    "binary_sensor": {
-      "sensor_turn_on": {
-        "name": "Turn On When Sensor Activates"
-      },
-      "vacancy_shutoff": {
-        "name": "Turn Off After Sensor Clears"
-      }
-    },
     "switch": {
-      "manual_hold": {
-        "name": "Manual Hold"
-      },
-      "manual_brightness_override": {
-        "name": "Manual Brightness Override"
+      "manual": {
+        "name": "Manual"
       }
     }
   }

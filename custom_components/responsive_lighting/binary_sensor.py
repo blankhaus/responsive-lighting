@@ -1,16 +1,12 @@
-"""Power permissions and overrides for use in Home Assistant automations."""
+"""Legacy binary sensors are removed; policy bits live on Active Event attributes."""
 
-from collections.abc import Callable
-
-from homeassistant.components.binary_sensor import BinarySensorEntity
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
-from homeassistant.helpers import area_registry as ar
+from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
-from homeassistant.util import dt as dt_util
 
+from .const import DOMAIN
 from .controller import RoomController
-from .entity import RoomEntity
 
 
 async def async_setup_entry(
@@ -18,34 +14,11 @@ async def async_setup_entry(
     entry: ConfigEntry[RoomController],
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    area = ar.async_get(hass).async_get_area(entry.runtime_data.config["area"])
-    async_add_entities(
-        [
-            RoomPolicySensor(
-                entry,
-                area,
-                "sensor_turn_on",
-                lambda room, now: room.schedule.sensor_turn_on_allowed(now),
-            ),
-            RoomPolicySensor(
-                entry,
-                area,
-                "vacancy_shutoff",
-                RoomController.sensor_clear_off_allowed,
-            ),
-        ]
-    )
-
-
-class RoomPolicySensor(RoomEntity, BinarySensorEntity):
-    """Expose one room state or policy as a boolean."""
-
-    def __init__(
-        self, entry, area, key, get_value: Callable[[RoomController, float], bool]
-    ) -> None:
-        super().__init__(entry, area, key, "binary_sensor")
-        self._get_value = get_value
-
-    @property
-    def is_on(self) -> bool:
-        return self._get_value(self._room, dt_util.utcnow().timestamp())
+    """Remove retired policy binary sensors without replacing them."""
+    registry = er.async_get(hass)
+    for key in ("sensor_turn_on", "vacancy_shutoff", "lights_on"):
+        if old := registry.async_get_entity_id(
+            "binary_sensor", DOMAIN, f"{entry.entry_id}_{key}"
+        ):
+            registry.async_remove(old)
+    async_add_entities([])

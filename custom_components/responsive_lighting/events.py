@@ -109,24 +109,13 @@ class EventsMixin:
             self._publish(now)
             self._arm(now)
 
-    def _brightness_override_expired(self, since: float, now: float) -> bool:
-        """Return whether a manual brightness override ended with the schedule curve.
-
-        Overrides survive reconcile while the schedule target stays flat, even when
-        an intermediate brightness anchor passes (for example nautical dawn and
-        sunrise both at minimum on the default curve). They end when the target
-        level actually changes (for example the Morning fade at 09:00).
-        """
-        boundary = self.schedule.dimming_boundary(now)
-        if since >= boundary:
-            return False
-        before = self.schedule.brightness(boundary - 1)
-        at_anchor = self.schedule.brightness(boundary)
-        if before != at_anchor:
-            return True
-        return self.schedule.brightness_anchor_starts_fade(boundary)
-
     def _clear_expired(self, now: float) -> None:
+        """Drop overrides for lights that are off; schedule moves do not clear them.
+
+        A hand-set brightness sticks while the room would stay lit under inactivity
+        rules. It clears when vacancy/timeout (or the user) turns the light off, or
+        when Manual is cleared — not when the next schedule event arrives.
+        """
         fixtures = self.lights
         self._explicit = {
             key: value for key, value in self._explicit.items() if value[1] >= now
@@ -135,7 +124,6 @@ class EventsMixin:
             entity_id: since
             for entity_id, since in self.memory.dimmed_at.items()
             if entity_id in fixtures
-            and not self._brightness_override_expired(since, now)
             and (
                 (state := self.hass.states.get(entity_id)) is None
                 or state.state != STATE_OFF

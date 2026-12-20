@@ -231,17 +231,25 @@ def build_diagnostics_pack(hass: HomeAssistant, entry: ConfigEntry) -> dict[str,
             "generated_at": dt_util.utcnow().isoformat(),
         },
         "entry": _entry_snapshot(entry),
-        "recent_errors_warnings": recent_logs(hass),
     }
     try:
         if entry.unique_id == GLOBAL_ID:
+            pack["recent_errors_warnings"] = recent_logs(hass)
             pack.update(_global_pack(hass, entry))
-            return pack
+            return _json_safe(pack)
         if getattr(entry, "runtime_data", None) is None:
+            pack["recent_errors_warnings"] = recent_logs(
+                hass, area=entry.data.get("area") or entry.unique_id
+            )
             pack["note"] = "Room entry has no runtime data (not loaded)."
-            return pack
+            return _json_safe(pack)
+        room = entry.runtime_data
+        pack["recent_errors_warnings"] = recent_logs(
+            hass, area=room.config.get("area"), lights=room.lights
+        )
         pack.update(_room_pack(hass, entry))
     except Exception as err:  # noqa: BLE001 - download must still return a file
+        pack.setdefault("recent_errors_warnings", recent_logs(hass))
         pack["diagnostics_error"] = f"{type(err).__name__}: {err}"
     return _json_safe(pack)
 

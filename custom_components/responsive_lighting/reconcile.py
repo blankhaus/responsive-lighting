@@ -18,8 +18,11 @@ class ReconcileMixin:
             return
         lit = self._lit_fixtures()
         deadline = self._off_deadline(now)
+        # An empty command still "succeeds" and would spam the activity trail every
+        # minute while the vacancy/door deadline stays in the past with nothing lit.
         if (
-            deadline is not None
+            lit
+            and deadline is not None
             and deadline <= now
             and await self._command(
                 lit, 0, 0, parent_id, reason="vacancy_or_timeout_shutoff"
@@ -31,6 +34,9 @@ class ReconcileMixin:
                 off_deadline=helpers._iso_stamp(deadline),
                 lights=lit,
             )
+            self.memory.hold_until = 0
+            self.memory.dimmed_at.clear()
+            self._room_light_brightness = None
             self.memory.door_closed_at = None
             self.memory.timeout_started_at = None
             lit.clear()

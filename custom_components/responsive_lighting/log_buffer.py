@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import logging
+import re
 from collections import deque
+from collections.abc import Iterable
 from typing import Any
 
 from homeassistant.core import HomeAssistant
@@ -15,6 +17,9 @@ from .const import DOMAIN
 MAX_RECORDS = 100
 DATA_LOG_BUFFER: HassKey[LogBuffer] = HassKey(f"{DOMAIN}_log_buffer")
 _LOGGER_NAME = f"custom_components.{DOMAIN}"
+# Command failures embed the room area; Matter sync failures embed a light id.
+_AREA_COMMAND = re.compile(r"Could not update lighting for ([^:]+):")
+_MATTER_SYNC = re.compile(r"Could not sync Matter On level for (\S+):")
 
 
 class LogBuffer(logging.Handler):
@@ -58,7 +63,33 @@ def async_setup_log_buffer(hass: HomeAssistant) -> LogBuffer:
     return buffer
 
 
-def recent_logs(hass: HomeAssistant) -> list[dict[str, Any]]:
-    """Return buffered warnings/errors, or an empty list before setup."""
+def recent_logs(
+    hass: HomeAssistant,
+    *,
+    area: str | None = None,
+    lights: Iterable[str] | None = None,
+) -> list[dict[str, Any]]:
+    """Return buffered warnings/errors, optionally scoped to one room.
+
+    The integration logger is shared across rooms. Room diagnostics packs must
+    not show another room's command failures (for example Workshop Tuya errors
+    inside a Washroom download). Global Settings keeps the full buffer.
+    """
     buffer = hass.data.get(DATA_LOG_BUFFER)
-    return buffer.records() if buffer is not None else []
+    records = buffer.records() if buffer is not None else []
+    if area is None and lights is None:
+        return records
+    managed = frozenset(lights or ())
+    scoped: list[dict[str, Any]] = []
+    for row in records:
+        message = str(row.get("message") or "")
+        if match := _AREA_COMMAND.search(message):
+            if match.group(1) == area:
+                scoped.append(row)
+            continue
+        if match := _MATTER_SYNC.search(message):
+            if match.group(1) in managed:
+                scoped.append(row)
+            continue
+        scoped.append(row)
+    return scoped
