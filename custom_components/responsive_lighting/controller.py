@@ -98,6 +98,7 @@ class RoomController(
         self._started = False
         self._hold_cleared_at = 0.0
         self._brightness_resumed_at = 0.0
+        self._manual_off_pending = False
         self._room_light_brightness: int | None = None
         self._remove: list[Callable[[], None]] = []
         self._cancel_start: Callable[[], None] | None = None
@@ -324,6 +325,7 @@ class RoomController(
                         if lights is not None
                         else self._lit_fixtures()
                     )
+                    remaining = self._lit_fixtures() - lit
                     if lit:
                         await self._command(
                             lit, 0, duration, parent_id, reason=command_reason
@@ -336,9 +338,15 @@ class RoomController(
                         for entity_id in lights:
                             self.memory.dimmed_at.pop(entity_id, None)
                             self._explicit.pop(entity_id, None)
+                    # State reports may arrive after the service call. Remember a
+                    # full-room turn-off so the latch can wait for those reports.
+                    self._manual_off_pending = not remaining
+                    self._latch_ignore_sensor_after_manual_off(now)
                     return
+                self._manual_off_pending = False
                 if self.settings.turn_off == TIMEOUT:
                     self.memory.timeout_started_at = now
+                self._clear_ignore_sensor_latch()
                 selected = (
                     lights & self.lights if lights is not None else self._selected(now)
                 )
@@ -513,6 +521,7 @@ class RoomController(
             *self.schedule.day_edges(wall_date),
             self.schedule.clock(wall_date + DAY, time.min),
             self.memory.hold_until,
+            self.memory.ignore_sensor_until,
         ]
         if (off_at := self._off_deadline(now)) is not None and self._lit_fixtures():
             candidates.append(off_at)

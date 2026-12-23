@@ -44,6 +44,7 @@ class Change:
     vacancy_off: str | None
     vacancy_delay: float | None
     shutoff: bool
+    ignore_sensor_after_manual_off: bool | None
     color: Mapping[str, Any] | None
     light_colors: Mapping[str, Mapping[str, Any]] | None
 
@@ -102,6 +103,9 @@ class Change:
             if delay is not None
             else (default_delay if "vacancy_minutes" in values else None),
             bool(values.get("shutoff")),
+            values.get("ignore_sensor_after_manual_off")
+            if isinstance(values.get("ignore_sensor_after_manual_off"), bool)
+            else None,
             color,
             light_colors or None,
         )
@@ -324,6 +328,10 @@ class TimelineSchedule:
     def vacancy_delay(self, stamp: float) -> float:
         return self._latest(stamp, "vacancy_delay", self.default_vacancy_delay)
 
+    def ignore_sensor_after_manual_off(self, stamp: float) -> bool:
+        """Return whether a manual turn-off should ignore the sensor until the next event."""
+        return bool(self._latest(stamp, "ignore_sensor_after_manual_off", False))
+
     def _latest(self, stamp: float, key: str, default):
         for _, change in reversed(tuple(self._applied(stamp))):
             if (value := getattr(change, key)) is not None:
@@ -488,6 +496,9 @@ class TimelineSchedule:
                     not self.vacancy_paused(at) if clearing else None
                 ),
                 "shutoff": change.shutoff,
+                "ignore_sensor_after_manual_off": self.ignore_sensor_after_manual_off(
+                    at
+                ),
                 "color": chart_color_from_change(change.color, change.light_colors),
                 "light_colors": (
                     {key: dict(value) for key, value in change.light_colors.items()}

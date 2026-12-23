@@ -89,7 +89,7 @@ Each room entry covers one area. **Room Settings** includes:
 - Hold, fade, and inactivity — Blank uses Global Settings defaults.
 - **Lights** — Every fixture in the area is managed. Expand a light for min/max brightness (blank = 1–100%) and optional colour when the fixture supports CCT or colour.
 - **Today’s Schedule** — Chart of the selected preset with this room’s policies applied.
-- **Events** — Per-event room policies on top of the preset: which lights run, per-light colour under each selected capable fixture, **Turn on when sensor activates**, **Turn off after sensor clears**, inactivity timeout, and **Turn off lights at this event**. Brightness timing and fade shape stay on the preset. Chart markers follow configured turn-off events.
+- **Events** — Per-event room policies on top of the preset: which lights run, per-light colour under each selected capable fixture, **Turn on when sensor activates**, **Ignore sensor after a manual turn-off**, **Turn off after sensor clears**, inactivity timeout, and **Turn off lights at this event**. Brightness timing and fade shape stay on the preset. Chart markers follow configured turn-off events.
 
 ### Colour and CCT
 
@@ -127,6 +127,10 @@ Colour is optional and **per light**. It is **not** a full Adaptive Lighting rep
 3. Enable **Turn on when sensor activates** on the 05:00 event and later events where you want the sensor active.
 
 The first fresh sensor activation after 05:00 can then turn the room lights on.
+
+### Ignore sensor after a manual turn-off
+
+Enable **Ignore sensor after a manual turn-off** on an event when you want a manual lights-off during that period to keep the sensor from turning lights back on. The sensor can still turn lights on for a first arrival. After you turn the lights off, it will not turn them on again until the next event. Vacancy timeout and scheduled shutoff do not start this. Turning the lights on again ends it. The next event only re-enables the sensor; it does not turn lights on by itself.
 
 ### Scheduled shutoff (when configured)
 

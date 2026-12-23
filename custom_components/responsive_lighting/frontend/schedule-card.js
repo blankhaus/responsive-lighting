@@ -254,6 +254,7 @@ class ResponsiveLightingChart extends HTMLElement {
         if (event.sensor_on !== null) details.push(`Sensor Turn-On: ${event.sensor_on ? "On" : "Off"}`);
         if (event.sensor_off !== null) details.push(`Sensor Turn-Off: ${event.sensor_off ? "On" : "Off"}`);
         if (event.shutoff) details.push("Schedule Turn-Off: On");
+        if (event.ignore_sensor_after_manual_off) details.push("Ignore Sensor After Manual Off: On");
         return `<div><strong>${escapeHtml(event.time)} · ${escapeHtml(event.label)}</strong>
           ${details.map((detail) => `<p>${escapeHtml(detail)}</p>`).join("")}</div>`;
       }).join("");

@@ -82,6 +82,7 @@ EVENT_FIELDS = (
     "vacancy_off",
     "vacancy_minutes",
     "shutoff",
+    "ignore_sensor_after_manual_off",
     "light_colors",
 )
 
@@ -126,6 +127,10 @@ def _event(row: dict, *, global_defaults: bool) -> None:
         "vacancy_off"
     ) not in (None, "keep", ALLOW, BLOCK):
         raise vol.Invalid("Choose a valid sensor rule.")
+    if "ignore_sensor_after_manual_off" in row and type(
+        row["ignore_sensor_after_manual_off"]
+    ) is not bool:
+        raise vol.Invalid("Choose whether to ignore the sensor after a manual turn-off.")
 
 
 def _light_capabilities(state) -> dict[str, Any]:
@@ -539,6 +544,10 @@ def _editable_events(rows: list[dict], chart: dict) -> list[dict]:
             effective = point["inactivity_minutes"]
             row["vacancy_minutes"] = (
                 effective if effective != chart["default_inactivity_minutes"] else None
+            )
+        if not isinstance(row.get("ignore_sensor_after_manual_off"), bool):
+            row["ignore_sensor_after_manual_off"] = bool(
+                point.get("ignore_sensor_after_manual_off")
             )
     return result
 

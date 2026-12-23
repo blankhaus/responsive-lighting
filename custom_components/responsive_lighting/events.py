@@ -146,6 +146,8 @@ class EventsMixin:
                 ]
             )
         }
+        if self.memory.ignore_sensor_until and self.memory.ignore_sensor_until <= now:
+            self.memory.ignore_sensor_until = 0
 
     async def _light_report(self, now: float, old: State, new: State) -> None:
         changed = old.state != new.state
@@ -178,6 +180,7 @@ class EventsMixin:
                 context_id=report.context_id,
                 parent_id=report.parent_id,
             )
+            self._apply_ignore_sensor_from_light_change(now, report.on, manual=False)
             return
         if any(
             command.explains_late(report, now)
@@ -194,6 +197,7 @@ class EventsMixin:
                 context_id=report.context_id,
                 parent_id=report.parent_id,
             )
+            self._apply_ignore_sensor_from_light_change(now, report.on, manual=False)
             return
         explicit = self._explicit.get(entity_id)
         explicit_change = explicit is not None and explicit[0] in (
@@ -263,6 +267,8 @@ class EventsMixin:
             )
         if report.on and brightness is not None and helpers._dimmable(new):
             observe_brightness_scale(self.hass, entity_id, brightness)
+        if changed:
+            self._apply_ignore_sensor_from_light_change(now, report.on, manual=manual)
 
     async def _sensor_report(
         self, now: float, entity_id: str, old: State | None, new: State
@@ -320,6 +326,15 @@ class EventsMixin:
                 sensor=entity_id,
             )
             return
+        if self.memory.ignore_sensor_until > now:
+            self._note(
+                "decision",
+                action="sensor_turn_on_skipped",
+                reason="ignore_sensor_after_manual_off",
+                ignore_sensor_until=helpers._iso_stamp(self.memory.ignore_sensor_until),
+                sensor=entity_id,
+            )
+            return
         if occurred < self.memory.hold_until:
             self.memory.hold_until = max(
                 self.memory.hold_until, occurred + s.manual_hold
@@ -347,3 +362,38 @@ class EventsMixin:
                 new.context.id,
                 reason="sensor_turn_on",
             )
+
+    def _clear_ignore_sensor_latch(self) -> None:
+        """Allow the sensor to turn lights on again after a latch."""
+        self._manual_off_pending = False
+        if not self.memory.ignore_sensor_until:
+            return
+        self.memory.ignore_sensor_until = 0
+        self._note("decision", action="ignore_sensor_cleared")
+
+    def _latch_ignore_sensor_after_manual_off(self, now: float) -> None:
+        """Ignore sensor turn-on until the next event after a full manual turn-off."""
+        if self._lit_fixtures():
+            return
+        self._manual_off_pending = False
+        if not self.schedule.ignore_sensor_after_manual_off(now):
+            return
+        next_at, _label = self.schedule.next_change(now)
+        if next_at is None or next_at <= now:
+            return
+        self.memory.ignore_sensor_until = next_at
+        self._note(
+            "decision",
+            action="ignore_sensor_after_manual_off",
+            ignore_sensor_until=helpers._iso_stamp(next_at),
+        )
+
+    def _apply_ignore_sensor_from_light_change(
+        self, now: float, on: bool, *, manual: bool
+    ) -> None:
+        """Latch after a full manual turn-off; clear the latch when lights come on."""
+        if on:
+            self._clear_ignore_sensor_latch()
+            return
+        if manual or self._manual_off_pending:
+            self._latch_ignore_sensor_after_manual_off(now)

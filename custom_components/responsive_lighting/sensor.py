@@ -112,12 +112,20 @@ class RoomScheduleStatus(RoomEntity, SensorEntity):
             "room": self._room.config["area"],
             "room_name": self._room_name,
             "brightness": self._room.brightness,
-            "sensor_turn_on": self._room.schedule.sensor_turn_on_allowed(now),
+            "sensor_turn_on": self._room.schedule.sensor_turn_on_allowed(now)
+            and not (
+                memory.ignore_sensor_until and memory.ignore_sensor_until > now
+            ),
             "vacancy_shutoff": self._room.sensor_clear_off_allowed(now),
             "turn_on_rule": self._room.settings.turn_on,
             "turn_off_rule": self._room.settings.turn_off,
             "manual_hold_until": datetime.fromtimestamp(hold_until, UTC).isoformat()
             if hold_until is not None
+            else None,
+            "ignore_sensor_until": datetime.fromtimestamp(
+                memory.ignore_sensor_until, UTC
+            ).isoformat()
+            if memory.ignore_sensor_until > now
             else None,
             "manual_brightness_lights": sorted(memory.dimmed_at),
             "scheduled_turn_off_status": status,

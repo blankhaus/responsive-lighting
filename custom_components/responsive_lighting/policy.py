@@ -16,6 +16,7 @@ class RoomMemory:
     shutoff_plan: str | None = None
     door_closed_at: float | None = None
     timeout_started_at: float | None = None
+    ignore_sensor_until: float = 0
 
     @classmethod
     def restore(cls, data: dict[str, Any] | None, now: float) -> "RoomMemory":
@@ -29,6 +30,7 @@ class RoomMemory:
             shutoff_plan=data.get("shutoff_plan"),
             door_closed_at=data.get("door_closed_at"),
             timeout_started_at=data.get("timeout_started_at"),
+            ignore_sensor_until=data.get("ignore_sensor_until", 0),
         )
 
     def serialize(self) -> dict[str, Any]:
@@ -40,6 +42,7 @@ class RoomMemory:
             "shutoff_plan": self.shutoff_plan,
             "door_closed_at": self.door_closed_at,
             "timeout_started_at": self.timeout_started_at,
+            "ignore_sensor_until": self.ignore_sensor_until,
         }
 
 

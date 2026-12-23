@@ -200,6 +200,7 @@ def _room_pack(
                 "last_scheduled_off": _iso(room.memory.last_scheduled_off or None),
                 "door_closed_at": _iso(room.memory.door_closed_at),
                 "timeout_started_at": _iso(room.memory.timeout_started_at),
+                "ignore_sensor_until": _iso(room.memory.ignore_sensor_until or None),
                 "dimmed_at": {
                     entity_id: _iso(stamp)
                     for entity_id, stamp in sorted(room.memory.dimmed_at.items())

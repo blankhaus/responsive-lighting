@@ -23,6 +23,7 @@ EVENT_POLICY_KEYS = (
     "vacancy_off",
     "vacancy_minutes",
     "shutoff",
+    "ignore_sensor_after_manual_off",
     "light_colors",
 )
 
@@ -258,6 +259,7 @@ def apply_event_policies(
             "vacancy_off",
             "vacancy_minutes",
             "shutoff",
+            "ignore_sensor_after_manual_off",
             "light_colors",
         ):
             if key in policy:

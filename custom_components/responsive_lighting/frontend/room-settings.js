@@ -1,6 +1,8 @@
 const ON_LABEL = "Turn on when sensor activates";
 const OFF_LABEL = "Turn off after sensor clears";
 const SHUTOFF_LABEL = "Turn off lights at this event";
+const IGNORE_SENSOR_LABEL = "Ignore sensor after a manual turn-off";
+const IGNORE_SENSOR_HELP = "The sensor will not turn lights on again until the next event.";
 const CLOCK = "clock";
 const SENSOR_FIELDS = { sensor_on: ON_LABEL, vacancy_off: OFF_LABEL };
 const SHAPES = { linear: "Linear", tanh: "Tanh", reverse_tanh: "Reverse Tanh", s_curve: "S-Curve" };
@@ -781,12 +783,22 @@ class ResponsiveLightingSettings extends HTMLElement {
     pairs.push(["Sensor Turn-Off", clearing ? "On" : "Off"]);
     if (clearing) pairs.push(["Inactivity Timeout", `${row.vacancy_minutes ?? this._defaultDelay()} min`]);
     if (this._eventShutoff(row, marker)) pairs.push(["Schedule Turn-Off", "On"]);
+    if (this._ignoreSensorAfterManualOff(row, marker)) {
+      pairs.push(["Ignore Sensor After Manual Off", "On"]);
+    }
     return pairs.map(([key, value]) => `<dt>${escape(key)}</dt><dd>${escape(value)}</dd>`).join("");
   }
 
   _eventShutoff(row, marker) {
     if (row?.shutoff != null) return Boolean(row.shutoff);
     return Boolean(marker?.shutoff);
+  }
+
+  _ignoreSensorAfterManualOff(row, marker) {
+    if (typeof row?.ignore_sensor_after_manual_off === "boolean") {
+      return row.ignore_sensor_after_manual_off;
+    }
+    return Boolean(marker?.ignore_sensor_after_manual_off);
   }
 
   _eventColorApplicable(row, marker) {
@@ -852,6 +864,8 @@ class ResponsiveLightingSettings extends HTMLElement {
       ${lightsSection}
       <div class="rules">
       ${toggle("sensor_on", ON_LABEL, this._sensorOn(row, "sensor_on", marker))}
+      ${toggle("ignore_sensor_after_manual_off", IGNORE_SENSOR_LABEL, this._ignoreSensorAfterManualOff(row, marker))}
+      <span class="help">${IGNORE_SENSOR_HELP}</span>
       ${toggle("vacancy_off", OFF_LABEL, clearing)}
       ${clearing ? unitField({
         key: "vacancy_minutes", label: "Inactivity Timeout", value: row.vacancy_minutes,
@@ -1111,7 +1125,7 @@ class ResponsiveLightingSettings extends HTMLElement {
       const row = this._editableRows()[index];
       this._updateEvent(row, key, value);
       this._syncEditingPreset();
-      if (["anchor","brightness_change","sensor_on","vacancy_off","shutoff"].includes(key)) {
+      if (["anchor","brightness_change","sensor_on","vacancy_off","shutoff","ignore_sensor_after_manual_off"].includes(key)) {
         this._renderEvents();
       } else {
         article.querySelector("h3").textContent = labelFor(row, this._options.anchors);
@@ -1187,8 +1201,8 @@ class ResponsiveLightingSettings extends HTMLElement {
       row.brightness = value;
       return;
     }
-    if (key === "shutoff") {
-      row.shutoff = Boolean(value);
+    if (key === "shutoff" || key === "ignore_sensor_after_manual_off") {
+      row[key] = Boolean(value);
       return;
     }
     const policy = key in SENSOR_FIELDS;
@@ -1206,7 +1220,7 @@ class ResponsiveLightingSettings extends HTMLElement {
       }
       for (const key of [
         "lights_mode", "lights", "sensor_on", "vacancy_off", "vacancy_minutes",
-        "shutoff", "light_colors",
+        "shutoff", "ignore_sensor_after_manual_off", "light_colors",
       ]) {
         if (key in row) policy[key] = structuredClone(row[key]);
       }
@@ -1261,6 +1275,7 @@ class ResponsiveLightingSettings extends HTMLElement {
       rows.push({
         anchor: CLOCK, time: "12:00:00", brightness: 50, brightness_change: "set",
         lights_mode: "default", sensor_on: "block", vacancy_off: "block", vacancy_minutes: null,
+        ignore_sensor_after_manual_off: false,
       });
       this._open.add(rows.length - 1);
     } else if (action === "delete") {
