@@ -1,8 +1,8 @@
-const ON_LABEL = "Turn on when sensor activates";
-const OFF_LABEL = "Turn off after sensor clears";
+const ON_LABEL = "Turn on when trigger activates";
+const OFF_LABEL = "Turn off after trigger clears";
 const SHUTOFF_LABEL = "Turn off lights at this event";
-const IGNORE_SENSOR_LABEL = "Ignore sensor after a manual turn-off";
-const IGNORE_SENSOR_HELP = "The sensor will not turn lights on again until the next event.";
+const IGNORE_SENSOR_LABEL = "Ignore trigger after a manual turn-off";
+const IGNORE_SENSOR_HELP = "The trigger will not turn lights on again until the next event.";
 const CLOCK = "clock";
 const SENSOR_FIELDS = { sensor_on: ON_LABEL, vacancy_off: OFF_LABEL };
 const SHAPES = { linear: "Linear", tanh: "Tanh", reverse_tanh: "Reverse Tanh", s_curve: "S-Curve" };
@@ -440,7 +440,7 @@ class ResponsiveLightingSettings extends HTMLElement {
     const roomFields = defaults ? "" : `
       ${isNew ? '<div class="entity" data-room-picker></div>' : ""}
       <div class="entity" data-preset></div>
-      <div class="entity" data-entity="sensor"></div>`;
+      <div data-sensors></div>`;
     const numbers = Object.entries({...fields, ...(draft.turn_off === "timeout" ? {timeout_minutes: guarded.timeout_minutes} : {}),
       ...(draft.turn_off === "door_closed" ? {door_close_seconds: guarded.door_close_seconds} : {})})
       .filter(([key]) => key !== "day_vacancy_minutes" || draft.turn_off !== "door_closed")
@@ -494,9 +494,7 @@ class ResponsiveLightingSettings extends HTMLElement {
     } else {
       this._renderPresetSelect();
       if (isNew) this._attachAreaPicker(draft);
-      this._attachEntities(this._root, [
-        ["sensor", "Sensor", "binary_sensor", false],
-      ], draft, () => this._changed());
+      this._renderSensors();
       this._renderLightList();
       this._renderEvents();
     }
@@ -651,6 +649,77 @@ class ResponsiveLightingSettings extends HTMLElement {
     this._root.querySelector("[data-room-picker]").append(picker);
   }
 
+  _sensorRows() {
+    const rows = Array.isArray(this._draft.sensors) ? this._draft.sensors : [];
+    if (rows.length) return rows;
+    if (this._draft.sensor) {
+      return [{ entity_id: this._draft.sensor, active_state: "on", on_seconds: 0, off_seconds: 0 }];
+    }
+    return [];
+  }
+
+  _sensorStateChoices(entityId) {
+    const state = this._hass?.states?.[entityId];
+    const kind = state?.attributes?.device_class;
+    if (["door", "garage_door", "window", "opening"].includes(kind)) {
+      return [["on", "Open"], ["off", "Closed"]];
+    }
+    if (["motion", "occupancy", "presence", "moving"].includes(kind)) {
+      return [["on", "Detected"], ["off", "Clear"]];
+    }
+    return [["on", "On"], ["off", "Off"]];
+  }
+
+  _defaultSensorState() {
+    return "on";
+  }
+
+  _renderSensors() {
+    const host = this._root?.querySelector("[data-sensors]");
+    if (!host) return;
+    const rows = this._sensorRows();
+    this._draft.sensors = rows;
+    this._draft.sensor = rows[0]?.entity_id || null;
+    host.innerHTML = `<div class="title-row"><h3>Triggers</h3>
+      <button type="button" data-action="add-sensor">Add Trigger</button></div>
+      ${rows.map((row, index) => {
+        const choices = this._sensorStateChoices(row.entity_id);
+        const active = row.active_state || this._defaultSensorState();
+        return `<article class="sensor-row" data-sensor-index="${index}">
+          <div class="entity" data-sensor-entity="${index}"></div>
+          <label>Active State
+            <select data-sensor-field="active_state" data-sensor-index="${index}">
+              ${choices.map(([value, label]) => `<option value="${value}" ${value === active ? "selected" : ""}>${label}</option>`).join("")}
+            </select>
+          </label>
+          <label>Active after (s)
+            <input type="number" min="0" step="1" data-sensor-field="on_seconds" data-sensor-index="${index}" value="${row.on_seconds ?? 0}">
+          </label>
+          <label>Inactive after (s)
+            <input type="number" min="0" step="1" data-sensor-field="off_seconds" data-sensor-index="${index}" value="${row.off_seconds ?? 0}">
+          </label>
+          <button type="button" data-action="remove-sensor" data-sensor-index="${index}">Remove</button>
+        </article>`;
+      }).join("")}`;
+    rows.forEach((row, index) => {
+      const base = host.querySelector(`[data-sensor-entity="${index}"]`);
+      const selector = document.createElement("ha-selector");
+      selector.hass = this._hass;
+      selector.selector = { entity: { filter: [{ domain: "binary_sensor" }] } };
+      selector.label = "Trigger";
+      selector.value = row.entity_id || undefined;
+      selector.addEventListener("value-changed", (event) => {
+        event.stopPropagation();
+        row.entity_id = event.detail.value || "";
+        if (!row.active_state) row.active_state = this._defaultSensorState();
+        this._draft.sensor = this._draft.sensors[0]?.entity_id || null;
+        this._renderSensors();
+        this._changed();
+      });
+      base.append(selector);
+    });
+  }
+
   _attachEntities(root, specs, source, changed) {
     for (const [key, label, domain, multiple, helper] of specs) {
       const base = root.querySelector(`[data-entity="${key}"]`);
@@ -778,13 +847,13 @@ class ResponsiveLightingSettings extends HTMLElement {
         pairs.push(["Color", colorLabel(this._eventColor(row, marker))]);
       }
     }
-    pairs.push(["Sensor Turn-On", this._sensorOn(row, "sensor_on", marker) ? "On" : "Off"]);
+    pairs.push(["Trigger Turn-On", this._sensorOn(row, "sensor_on", marker) ? "On" : "Off"]);
     const clearing = this._sensorOn(row, "vacancy_off", marker);
-    pairs.push(["Sensor Turn-Off", clearing ? "On" : "Off"]);
+    pairs.push(["Trigger Turn-Off", clearing ? "On" : "Off"]);
     if (clearing) pairs.push(["Inactivity Timeout", `${row.vacancy_minutes ?? this._defaultDelay()} min`]);
     if (this._eventShutoff(row, marker)) pairs.push(["Schedule Turn-Off", "On"]);
     if (this._ignoreSensorAfterManualOff(row, marker)) {
-      pairs.push(["Ignore Sensor After Manual Off", "On"]);
+      pairs.push(["Ignore Trigger After Manual Off", "On"]);
     }
     return pairs.map(([key, value]) => `<dt>${escape(key)}</dt><dd>${escape(value)}</dd>`).join("");
   }
@@ -872,7 +941,7 @@ class ResponsiveLightingSettings extends HTMLElement {
         min: 0, max: 240, step: 0.5, unit: "min", fallback: delay,
       }) : ""}
       ${toggle("shutoff", SHUTOFF_LABEL, this._eventShutoff(row, marker))}
-      <span class="help">At this event lights turn off. Later sensor or manual activation uses this event’s brightness.</span>
+      <span class="help">At this event lights turn off. Later trigger or manual activation uses this event’s brightness.</span>
       </div>
       <div class="foot"><button type="button" data-action="edit">Done</button></div>
     </div>`;
@@ -935,6 +1004,10 @@ class ResponsiveLightingSettings extends HTMLElement {
   }
 
   _input(event) {
+    if (event.target?.dataset?.sensorField) {
+      this._updateSensorField(event.target);
+      return;
+    }
     const input = event.target;
     if (input.dataset?.lightRange) {
       this._setLightRange(input, { notify: false });
@@ -1056,7 +1129,22 @@ class ResponsiveLightingSettings extends HTMLElement {
     swatch.style.background = fill || "transparent";
   }
 
+  _updateSensorField(input) {
+    const index = Number(input.dataset.sensorIndex);
+    const row = this._draft.sensors?.[index];
+    if (!row) return;
+    const field = input.dataset.sensorField;
+    if (field === "active_state") row.active_state = input.value;
+    else if (field === "on_seconds") row.on_seconds = input.value === "" ? 0 : Number(input.value);
+    else if (field === "off_seconds") row.off_seconds = input.value === "" ? 0 : Number(input.value);
+    this._changed();
+  }
+
   _change(event) {
+    if (event.target?.dataset?.sensorField) {
+      this._updateSensorField(event.target);
+      return;
+    }
     const input = event.target;
     if (input.dataset?.lightRange) {
       this._setLightRange(input);
@@ -1232,6 +1320,25 @@ class ResponsiveLightingSettings extends HTMLElement {
     const button = event.target.closest?.("button[data-action]");
     if (!button) return;
     const action = button.dataset.action;
+    if (action === "add-sensor") {
+      (this._draft.sensors ??= this._sensorRows()).push({
+        entity_id: "",
+        active_state: "on",
+        on_seconds: 0,
+        off_seconds: 0,
+      });
+      this._renderSensors();
+      this._changed();
+      return;
+    }
+    if (action === "remove-sensor") {
+      const index = Number(button.dataset.sensorIndex);
+      this._draft.sensors = this._sensorRows().filter((_, rowIndex) => rowIndex !== index);
+      this._draft.sensor = this._draft.sensors[0]?.entity_id || null;
+      this._renderSensors();
+      this._changed();
+      return;
+    }
     if (action === "add-preset") {
       this._syncEditingPreset();
       const id = newPresetId();

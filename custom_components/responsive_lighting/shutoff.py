@@ -37,23 +37,16 @@ class ShutoffMixin:
 
     def _off_deadline(self, now: float) -> float | None:
         s = self.settings
-        if s.turn_off == VACANCY:
-            state = (
-                self.hass.states.get(self.clear_sensor) if self.clear_sensor else None
-            )
-            if (
-                state is None
-                or state.state != STATE_OFF
-                or not self.sensor_clear_off_allowed(now)
-            ):
+        if s.turn_off in (VACANCY, DOOR_CLOSED) and self.sensor_ids:
+            if not self.sensor_clear_off_allowed(now):
                 return None
-            deadline = self._vacant_since(state, now) + self.schedule.vacancy_delay(now)
-        elif s.turn_off == DOOR_CLOSED and self.memory.door_closed_at is not None:
-            if not self.sensor_clear_off_allowed(now) or not self.hass.states.is_state(
-                self.clear_sensor, STATE_OFF
-            ):
+            flag_state = self.room_flag_state(now)
+            self.memory.visit_active = bool(flag_state["visit_active"])
+            if flag_state["available"] == 0:
                 return None
-            deadline = self.memory.door_closed_at + self.schedule.vacancy_delay(now)
+            if flag_state["occupied"] or flag_state["clear_at"] is None:
+                return None
+            deadline = flag_state["clear_at"] + self.schedule.vacancy_delay(now)
         elif s.turn_off == TIMEOUT and self.memory.timeout_started_at is not None:
             deadline = self.memory.timeout_started_at + s.timeout
         else:

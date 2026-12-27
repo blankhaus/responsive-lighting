@@ -46,6 +46,12 @@ from .matter_sync import MatterSyncMixin
 from .policy import LightCommand, RoomMemory
 from .reconcile import ReconcileMixin
 from .schedule import DAY, Settings
+from .room_sensors import (
+    evaluate_room_flags,
+    hold_sensor_ids,
+    occupancy_sensor_ids,
+    sensor_entries,
+)
 from .sensor_mode import apply_sensor_mode, configured_sensor
 from .shutoff import ShutoffMixin
 from .solar import schedule_for_room
@@ -99,6 +105,8 @@ class RoomController(
         self._hold_cleared_at = 0.0
         self._brightness_resumed_at = 0.0
         self._manual_off_pending = False
+        self._counted_active: dict[str, bool] = {}
+        self._counted_ready = False
         self._room_light_brightness: int | None = None
         self._remove: list[Callable[[], None]] = []
         self._cancel_start: Callable[[], None] | None = None
@@ -133,21 +141,66 @@ class RoomController(
         return self.default_lights.union(*self.timeline_lights.values())
 
     def _configured_sensor(self) -> str | None:
-        """Return the room sensor, including legacy dual-sensor configs."""
+        """Return the first room sensor, including legacy dual-sensor configs."""
         return configured_sensor(self.config)
+
+    @property
+    def sensor_ids(self) -> set[str]:
+        """Return every configured room sensor."""
+        return {entry["entity_id"] for entry in sensor_entries(self.config)}
 
     @property
     def activation_sensor(self) -> str | None:
         """Return the sensor used to turn lights on."""
+        occupancy = occupancy_sensor_ids(self.hass, sensor_entries(self.config))
+        if occupancy:
+            return sorted(occupancy)[0]
         return self._configured_sensor() or self.config.get(self.settings.turn_on)
 
     @property
     def clear_sensor(self) -> str | None:
-        """Return the sensor used for vacancy/door shutoff (same as activation)."""
+        """Return the sensor used for vacancy/door shutoff."""
         if sensor := self._configured_sensor():
             return sensor
         key = "door" if self.settings.turn_off == DOOR_CLOSED else "occupancy"
         return self.config.get(key)
+
+    def sensor_readings(self) -> dict[str, tuple[str | None, float | None]]:
+        """Return the current state and change time for each room sensor."""
+        now = helpers._timestamp()
+        active = {
+            entry["entity_id"]: entry["active_state"]
+            for entry in sensor_entries(self.config)
+        }
+        readings: dict[str, tuple[str | None, float | None]] = {}
+        for entity_id in self.sensor_ids:
+            state = self.hass.states.get(entity_id)
+            if state is None:
+                readings[entity_id] = (None, None)
+                continue
+            changed = state.last_changed.timestamp()
+            if changed > now:
+                changed = now
+            if (
+                state.state != active.get(entity_id)
+                and state.attributes.get("vacant_since") is not None
+            ):
+                vacant = self._vacant_since(state, now)
+                if vacant < changed:
+                    changed = vacant
+            readings[entity_id] = (state.state, changed)
+        return readings
+
+    def room_flag_state(self, now: float) -> dict:
+        """Return the combined sensor flags for this room."""
+        entries = sensor_entries(self.config)
+        return evaluate_room_flags(
+            entries,
+            self.sensor_readings(),
+            now,
+            visit_active=self.memory.visit_active or self.lights_on,
+            hold_ids=hold_sensor_ids(self.hass, entries),
+        )
 
     @property
     def lights_on(self) -> bool:
@@ -346,6 +399,7 @@ class RoomController(
                 self._manual_off_pending = False
                 if self.settings.turn_off == TIMEOUT:
                     self.memory.timeout_started_at = now
+                self.memory.visit_active = True
                 self._clear_ignore_sensor_latch()
                 selected = (
                     lights & self.lights if lights is not None else self._selected(now)
@@ -471,9 +525,7 @@ class RoomController(
         if previous != (self.default_lights, self.timeline_lights):
             self.preview = {}
         watched = self.lights | self._groups
-        watched.update(
-            sensor for sensor in (self.activation_sensor, self.clear_sensor) if sensor
-        )
+        watched.update(self.sensor_ids)
         if watched == self._watched:
             return
         self._watched = watched
@@ -523,6 +575,9 @@ class RoomController(
             self.memory.hold_until,
             self.memory.ignore_sensor_until,
         ]
+        flag_state = self.room_flag_state(now)
+        if (flag_at := flag_state.get("next_change")) is not None:
+            candidates.append(flag_at)
         if (off_at := self._off_deadline(now)) is not None and self._lit_fixtures():
             candidates.append(off_at)
         when = datetime.fromtimestamp(min(t for t in candidates if t > now), UTC)

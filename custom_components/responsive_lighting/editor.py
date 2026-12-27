@@ -265,6 +265,12 @@ def validate_editor(
             raise vol.Invalid("Give each curve preset a unique name.")
         for preset in presets:
             _validate_events(preset["triggers"], global_defaults=True, allowed_event_lights=None)
+        if isinstance(values.get("triggers"), list):
+            _validate_events(
+                values["triggers"],
+                global_defaults=True,
+                allowed_event_lights=None,
+            )
         return
     if hass is None:
         lights = [
@@ -286,6 +292,22 @@ def validate_editor(
     for key in ("sensor", "activation_sensor", "clear_sensor"):
         if values.get(key):
             BINARY(values[key])
+    if isinstance(values.get("sensors"), list):
+        seen: set[str] = set()
+        for row in values["sensors"]:
+            entity_id = row.get("entity_id") if isinstance(row, dict) else row
+            if not entity_id:
+                continue
+            BINARY(entity_id)
+            if entity_id in seen:
+                raise vol.Invalid("Each room trigger can be added only once.")
+            seen.add(entity_id)
+            if isinstance(row, dict):
+                if row.get("active_state") not in (None, "on", "off"):
+                    raise vol.Invalid("Choose which trigger state counts as active.")
+                for key in ("on_seconds", "off_seconds"):
+                    if row.get(key) not in (None, ""):
+                        _number(row[key], 0, 86400)
     if isinstance(values.get("triggers"), list):
         _validate_events(
             values["triggers"],
@@ -400,6 +422,9 @@ def room_draft(config: Mapping) -> dict:
             or draft.get(turn_on)
             or draft.get({VACANCY: "occupancy", DOOR_CLOSED: "door"}.get(turn_off))
         )
+    from .room_sensors import sensor_entries
+
+    draft["sensors"] = sensor_entries(draft)
     try:
         draft["light_ranges"] = normalize_light_ranges(draft.get("light_ranges"))
     except ValueError:
@@ -466,6 +491,7 @@ def apply_draft(
         or draft.get("activation_sensor")
         or draft.get("clear_sensor")
         or None,
+        sensors=draft.get("sensors"),
         light_ranges=normalize_light_ranges(draft.get("light_ranges")),
         light_colors=normalize_light_colors(draft.get("light_colors")),
     )

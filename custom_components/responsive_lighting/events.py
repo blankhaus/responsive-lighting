@@ -84,7 +84,7 @@ class EventsMixin:
                 return
             now = helpers._timestamp()
             if event is None:
-                await self._reconcile(now)
+                await self._apply_sensor_turn_on(now, None)
             else:
                 entity_id = event.data["entity_id"]
                 old, new = event.data["old_state"], event.data["new_state"]
@@ -101,10 +101,7 @@ class EventsMixin:
                         await self._light_report(now, old, new)
                     elif new and new.state in (STATE_ON, STATE_OFF):
                         await self._reconcile(now)
-                elif new and entity_id in (
-                    self.activation_sensor,
-                    self.clear_sensor,
-                ):
+                elif new and entity_id in self.sensor_ids:
                     await self._sensor_report(now, entity_id, old, new)
             self._publish(now)
             self._arm(now)
@@ -291,7 +288,12 @@ class EventsMixin:
                 context_id=new.context.id,
                 last_changed=helpers._iso_stamp(new.last_changed.timestamp()),
             )
-        if entity_id == self.clear_sensor and changed and s.turn_off == DOOR_CLOSED:
+        if (
+            entity_id in self.sensor_ids
+            and changed
+            and s.turn_off == DOOR_CLOSED
+            and entity_id == self.clear_sensor
+        ):
             if old.state == STATE_ON and new.state == STATE_OFF:
                 self.memory.door_closed_at = new.last_changed.timestamp()
                 self._note(
@@ -301,23 +303,83 @@ class EventsMixin:
                 )
             elif new.state != STATE_OFF:
                 self.memory.door_closed_at = None
-        if (
+        await self._apply_sensor_turn_on(
+            now,
+            new.context.id,
+            entity_id=entity_id,
+            changed=changed,
+            old_state=None if old is None else old.state,
+            new_state=new.state,
+            occurred=new.last_changed.timestamp(),
+        )
+
+    async def _apply_sensor_turn_on(
+        self,
+        now: float,
+        parent_id: str | None,
+        *,
+        entity_id: str | None = None,
+        changed: bool = False,
+        old_state: str | None = None,
+        new_state: str | None = None,
+        occurred: float | None = None,
+    ) -> None:
+        """Turn lights on when an occupancy sensor flag rises."""
+        from .room_sensors import occupancy_sensor_ids, sensor_entries
+
+        s = self.settings
+        entries = sensor_entries(self.config)
+        occupancy = occupancy_sensor_ids(self.hass, entries)
+        flag_state = self.room_flag_state(now)
+        self.memory.visit_active = bool(flag_state["visit_active"])
+        rising = []
+        seeding = not self._counted_ready
+        for candidate in occupancy:
+            entry = next(item for item in entries if item["entity_id"] == candidate)
+            state = self.hass.states.get(candidate)
+            counted = (
+                state is not None
+                and state.state == entry["active_state"]
+                and (
+                    entry["on_seconds"] <= 0
+                    or now >= state.last_changed.timestamp() + entry["on_seconds"]
+                )
+            )
+            was = self._counted_active.get(candidate, False)
+            self._counted_active[candidate] = counted
+            if counted and not was and not seeding:
+                rising.append(candidate)
+        self._counted_ready = True
+        if entity_id is not None and (
             not changed
-            or entity_id != self.activation_sensor
-            or old.state != STATE_OFF
-            or new.state != STATE_ON
+            or entity_id not in occupancy
+            or entity_id not in rising
         ):
-            await self._reconcile(now, new.context.id)
+            await self._reconcile(now, parent_id)
             return
-        if await self._apply_scheduled_shutoff(now, new.context.id):
+        if entity_id is None:
+            if not rising:
+                await self._reconcile(now, parent_id)
+                return
+            entity_id = rising[0]
+            state = self.hass.states.get(entity_id)
+            if state is None:
+                await self._reconcile(now, parent_id)
+                return
+            occurred = state.last_changed.timestamp()
+            parent_id = state.context.id
+        if await self._apply_scheduled_shutoff(now, parent_id):
             return
-        occurred = new.last_changed.timestamp()
+        occurred = now if occurred is None else occurred
         self._clear_expired(now)
+        active_state = next(
+            item["active_state"] for item in entries if item["entity_id"] == entity_id
+        )
         if not (
             occurred >= self._hold_cleared_at
             and self.schedule.sensor_turn_on_allowed(occurred)
             and self.schedule.sensor_turn_on_allowed(now)
-            and self.hass.states.is_state(entity_id, STATE_ON)
+            and self.hass.states.is_state(entity_id, active_state)
         ):
             self._note(
                 "decision",
@@ -359,7 +421,7 @@ class EventsMixin:
                 self._selected(now),
                 self.schedule.brightness(now),
                 0,
-                new.context.id,
+                parent_id,
                 reason="sensor_turn_on",
             )
 

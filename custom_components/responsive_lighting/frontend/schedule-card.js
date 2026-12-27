@@ -218,8 +218,8 @@ function chart(schedule) {
 
 function legend(schedule) {
   const items = schedule.brightness?.some(Number.isFinite) ? [["brightness", "Brightness"]] : [];
-  if (schedule.sensor_on_only?.length) items.push(["sensor-on", "Sensor Turn-On"]);
-  if (schedule.sensor_off_only?.length) items.push(["sensor-off", "Sensor Turn-Off"]);
+  if (schedule.sensor_on_only?.length) items.push(["sensor-on", "Trigger Turn-On"]);
+  if (schedule.sensor_off_only?.length) items.push(["sensor-off", "Trigger Turn-Off"]);
   if (schedule.sensor_both?.length) items.push(["sensor-both", "Turn-On & Turn-Off"]);
   if (schedule.event_points?.length) items.push(["event-tick", "Event"]);
   if (schedule.shutoff_minutes?.length) items.push(["scheduled-shutoff", "Schedule Turn-Off"]);
@@ -251,10 +251,10 @@ class ResponsiveLightingChart extends HTMLElement {
         if (event.lights) {
           details.push(event.lights.length ? `Lights: ${event.lights.join(", ")}` : "No lights available");
         }
-        if (event.sensor_on !== null) details.push(`Sensor Turn-On: ${event.sensor_on ? "On" : "Off"}`);
-        if (event.sensor_off !== null) details.push(`Sensor Turn-Off: ${event.sensor_off ? "On" : "Off"}`);
+        if (event.sensor_on !== null) details.push(`Trigger Turn-On: ${event.sensor_on ? "On" : "Off"}`);
+        if (event.sensor_off !== null) details.push(`Trigger Turn-Off: ${event.sensor_off ? "On" : "Off"}`);
         if (event.shutoff) details.push("Schedule Turn-Off: On");
-        if (event.ignore_sensor_after_manual_off) details.push("Ignore Sensor After Manual Off: On");
+        if (event.ignore_sensor_after_manual_off) details.push("Ignore Trigger After Manual Off: On");
         return `<div><strong>${escapeHtml(event.time)} · ${escapeHtml(event.label)}</strong>
           ${details.map((detail) => `<p>${escapeHtml(detail)}</p>`).join("")}</div>`;
       }).join("");

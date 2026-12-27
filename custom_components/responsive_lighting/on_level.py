@@ -362,9 +362,6 @@ def observe_brightness_scale(
             (level * 255 - maximum * brightness) / max(1.0, 255 - brightness)
         )
         minimum = min(max(1, minimum), maximum - 1)
-        if level > maximum:
-            maximum = level
-            minimum = min(minimum, maximum - 1)
     if not _valid_calibrated_range(minimum, maximum):
         return
     ranges = _calibrated_ranges(hass)

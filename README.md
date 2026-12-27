@@ -5,7 +5,7 @@ Daylight-aware room lighting for Home Assistant. Build a brightness curve from c
 ## How it works
 
 1. **Global Settings** — Shared fade / hold / timeout defaults, plus one or more **curve presets** (the day’s brightness points and optional scheduled shutoff).
-2. **Rooms** — One entry per Home Assistant area. Pick a preset, choose a sensor, and tune which lights run and when the sensor may turn lights on or clear them.
+2. **Rooms** — One entry per Home Assistant area. Pick a preset, choose one or more triggers, and tune which lights run and when a trigger may turn lights on or clear them.
 3. **Live schedule** — Each room follows today’s curve. Manual on/off starts a timed hold; a hand-set brightness sticks while the room would stay lit. Matter On Level stays aligned when the fixture supports it.
 
 ## The Default curve
@@ -85,11 +85,11 @@ From the Responsive Lighting integration page, choose **Add entry → Global Set
 Each room entry covers one area. **Room Settings** includes:
 
 - **Curve Preset** — Which Global Settings curve this room follows.
-- **Sensor** — Occupancy, door contact, or similar binary sensor for turn-on and clearing.
+- **Triggers** — One or more occupancy, door, or similar binary sensors. Each trigger chooses the state that counts, how long it must stay active, and how long it stays active after it clears. The room delay starts after every trigger is inactive.
 - Hold, fade, and inactivity — Blank uses Global Settings defaults.
 - **Lights** — Every fixture in the area is managed. Expand a light for min/max brightness (blank = 1–100%) and optional colour when the fixture supports CCT or colour.
 - **Today’s Schedule** — Chart of the selected preset with this room’s policies applied.
-- **Events** — Per-event room policies on top of the preset: which lights run, per-light colour under each selected capable fixture, **Turn on when sensor activates**, **Ignore sensor after a manual turn-off**, **Turn off after sensor clears**, inactivity timeout, and **Turn off lights at this event**. Brightness timing and fade shape stay on the preset. Chart markers follow configured turn-off events.
+- **Events** — Per-event room policies on top of the preset: which lights run, per-light colour under each selected capable fixture, **Turn on when trigger activates**, **Ignore trigger after a manual turn-off**, **Turn off after trigger clears**, inactivity timeout, and **Turn off lights at this event**. Brightness timing and fade shape stay on the preset. Chart markers follow configured turn-off events.
 
 ### Colour and CCT
 
@@ -123,22 +123,22 @@ Colour is optional and **per light**. It is **not** a full Adaptive Lighting rep
 ### Example: sensor lighting after 5 a.m.
 
 1. In **Global Settings**, edit the room’s curve preset. Add a **Clock Time** event at 05:00 if needed. Set **Sunrise** **Brightness Change** to **Immediate** so the overnight level holds until sunrise.
-2. In that room’s **Events**, turn off **Turn on when sensor activates** at **Night** and **Midnight**.
-3. Enable **Turn on when sensor activates** on the 05:00 event and later events where you want the sensor active.
+2. In that room’s **Events**, turn off **Turn on when trigger activates** at **Night** and **Midnight**.
+3. Enable **Turn on when trigger activates** on the 05:00 event and later events where you want the trigger active.
 
-The first fresh sensor activation after 05:00 can then turn the room lights on.
+The first fresh trigger activation after 05:00 can then turn the room lights on.
 
-### Ignore sensor after a manual turn-off
+### Ignore trigger after a manual turn-off
 
-Enable **Ignore sensor after a manual turn-off** on an event when you want a manual lights-off during that period to keep the sensor from turning lights back on. The sensor can still turn lights on for a first arrival. After you turn the lights off, it will not turn them on again until the next event. Vacancy timeout and scheduled shutoff do not start this. Turning the lights on again ends it. The next event only re-enables the sensor; it does not turn lights on by itself.
+Enable **Ignore trigger after a manual turn-off** on an event when you want a manual lights-off during that period to keep the trigger from turning lights back on. The trigger can still turn lights on for a first arrival. After you turn the lights off, it will not turn them on again until the next event. Vacancy timeout and scheduled shutoff do not start this. Turning the lights on again ends it. The next event only re-enables the trigger; it does not turn lights on by itself.
 
 ### Scheduled shutoff (when configured)
 
-Enable **Turn off lights at this event** on a preset or room event. At that event the room lights turn off. Brightness on the same event still defines the level used when lights later turn back on from the sensor or a manual switch (for example 1% night brightness is not treated as off). Default has no bedtime shutoff — night relies on inactivity timeout.
+Enable **Turn off lights at this event** on a preset or room event. At that event the room lights turn off. Brightness on the same event still defines the level used when lights later turn back on from a trigger or a manual switch (for example 1% night brightness is not treated as off). Default has no bedtime shutoff — night relies on inactivity timeout.
 
 The schedule chart draws a dashed marker on turn-off events. After a restart or while fixtures are unavailable, the controller still applies a due **Turn off lights at this event**; status is on **Active Event** attributes (`scheduled_turn_off_status`: `done` / `pending` / `missed`) and in diagnostics.
 
-Vacancy and inactivity timeouts still clear lights when room policies allow; scheduled turn-off is separate from **Turn off after sensor clears**.
+Vacancy and inactivity timeouts still clear lights when room policies allow; scheduled turn-off is separate from **Turn off after trigger clears**.
 
 ## Concepts
 

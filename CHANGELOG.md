@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.0.6
+
+- A room can use more than one trigger. Each trigger chooses which state counts, how long that state must hold, and how long it stays active after it clears. The room stays occupied while any trigger is still active. The room delay starts only after every trigger is inactive. A door set to Closed holds the room only during a visit that another trigger started, so sitting still with the door closed no longer turns the lights off.
+
 ## 1.0.5
 
 - Per-event **Ignore sensor after a manual turn-off**: after you turn the lights off, the sensor will not turn them on again until the next event. Inactivity timeout and scheduled shutoff do not start this. Turning the lights on again, or the next event, ends it.

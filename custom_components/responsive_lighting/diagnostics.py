@@ -192,6 +192,14 @@ def _room_pack(
             "default_lights": sorted(room.default_lights),
             "activation_sensor": _sensor_state(hass, room.activation_sensor),
             "clear_sensor": _sensor_state(hass, room.clear_sensor),
+            "sensors": [
+                {
+                    **_sensor_state(hass, entity_id),
+                    "flag": room.room_flag_state(now)["flags"].get(entity_id),
+                }
+                for entity_id in sorted(room.sensor_ids)
+            ],
+            "room_occupied": room.room_flag_state(now)["occupied"],
             "active_hold_until": _iso(hold),
             "manual_brightness_lights": sorted(room.memory.dimmed_at),
             "memory": {

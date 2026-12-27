@@ -20,7 +20,16 @@ from .const import (
 
 
 def configured_sensor(config: Mapping[str, Any]) -> str | None:
-    """Return the single room sensor entity, including legacy dual-sensor keys."""
+    """Return the first room sensor entity, including legacy dual-sensor keys."""
+    rows = config.get("sensors")
+    if isinstance(rows, list):
+        for row in rows:
+            if isinstance(row, str) and row:
+                return row
+            if isinstance(row, Mapping):
+                entity_id = row.get("entity_id") or row.get("sensor")
+                if isinstance(entity_id, str) and entity_id:
+                    return entity_id
     for key in ("sensor", "activation_sensor", "clear_sensor", "door", "occupancy"):
         value = config.get(key)
         if isinstance(value, str) and value:
@@ -56,15 +65,24 @@ def apply_sensor_mode(
     values: dict[str, Any], *, hass: HomeAssistant | None = None
 ) -> dict[str, Any]:
     """Set turn_on / turn_off from the selected sensor (door contact vs occupancy)."""
-    sensor = configured_sensor(values)
+    from .room_sensors import sensor_entries
+
+    entries = sensor_entries(values)
+    sensor = entries[0]["entity_id"] if entries else None
     if not sensor:
         values["turn_on"] = MANUAL
         if values.get("turn_off") != TIMEOUT or not values.get("timeout_minutes"):
             values["turn_off"] = MANUAL
+        values.pop("sensors", None)
         return values
 
     values["sensor"] = sensor
-    door_like = is_door_sensor(hass, sensor) or values.get("door") == sensor
+    values["sensors"] = entries
+    door_like = all(
+        is_door_sensor(hass, entry["entity_id"])
+        or values.get("door") == entry["entity_id"]
+        for entry in entries
+    )
     if door_like:
         values["turn_on"] = DOOR
         values["turn_off"] = DOOR_CLOSED

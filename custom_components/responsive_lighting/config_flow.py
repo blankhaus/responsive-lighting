@@ -100,7 +100,7 @@ class _RoomForm:
                         )
                         for preset in values["presets"]
                     ]
-            except vol.Invalid as err:
+            except (vol.Invalid, KeyError, TypeError, ValueError) as err:
                 errors["base"] = "editor_error"
                 message = str(err)
                 # Keep the submitted draft in the editor after a rejected save so

@@ -23,7 +23,7 @@
         "description": "Choose the room and its lights. After setup, reload Home Assistant to edit its schedule.",
         "data": {
           "area": "Room",
-          "sensor": "Sensor"
+          "sensor": "Trigger"
         }
       },
       "initial_defaults": {

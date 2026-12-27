@@ -40,7 +40,7 @@ class LogBuffer(logging.Handler):
                 "message": self.format(record),
             }
             if record.exc_info:
-                entry["exception"] = self.formatException(record.exc_info)
+                entry["exception"] = logging.Formatter().formatException(record.exc_info)
             self._records.append(entry)
         except Exception:  # noqa: BLE001 - logging.Handler contract
             self.handleError(record)

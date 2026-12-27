@@ -33,7 +33,7 @@ function clearReloadFlag() {
   try {
     window.sessionStorage?.removeItem(reloadFlag);
   } catch {
-    // Ignore quota / private-mode failures.
+    // Ignore storage quota failures.
   }
 }
 
